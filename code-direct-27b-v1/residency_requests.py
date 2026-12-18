@@ -129,7 +129,7 @@ class ResidencyRequests:
         self.state = 'loading' if load else 'unloading'
         self.stage = ''
         self.started = time.monotonic()
-        model = '12B' if self.target == 'rp' else '27B'
+        model = '4B' if not load else '12B' if self.target == 'rp' else '27B'
         if self.pressure_held or keep_blocker:
             if not pressure_retry_vram or self.incident is None:
                 self.incident = Incident('memory pressure')

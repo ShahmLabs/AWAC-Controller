@@ -356,8 +356,9 @@ class NativeResidencyRuntime:
         if requests is not None:
             def needs_recovery(desired):
                 current = self.journal.active()
-                return current is not None and (current['profile'] in ('large', 'compact', 'rp', 'rp-intel') and not desired
-                                                or crashed_backends(current, self.endpoints, self.runners, desired))
+                if current is None or current['profile'] == 'normal':
+                    return False
+                return not desired or crashed_backends(current, self.endpoints, self.runners, desired)
 
             recovering = requests.watch(needs_recovery, self._recover)
             if recovering is not None:

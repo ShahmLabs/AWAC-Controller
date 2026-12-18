@@ -126,7 +126,21 @@ class NativeRunner:
             devices = subprocess.run(command, **options)
         return select_native_device(backend, devices.stdout + '\n' + devices.stderr)
 
-    def start(self, backend, weights, projector, port, context, kv, timeout=120, check=None, *,
+    def start(self, backend, *args, **kwargs):
+        try:
+            return self._start(backend, *args, **kwargs)
+        except (StartupTimeout, WorkerExited) as error:
+            if backend not in ('rtx-rp', 'rtx-27b'):
+                raise
+            incident = error.incident
+            incident.check_cancel()
+            if kwargs.get('check') is not None:
+                kwargs['check']()
+            incident.log('retry_started', backend=backend)
+            incident.failure = None
+            return self._start(backend, *args, **kwargs)
+
+    def _start(self, backend, weights, projector, port, context, kv, timeout=120, check=None, *,
               load_mode='mmap', microbatch=512, strict_weights=False, warmup=None, mtp=False,
               draft=0, verify_weights=None):
         if self.job is not None:

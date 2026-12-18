@@ -404,7 +404,7 @@ class Telemetry:
         b=self.runtime.host.bridge
         result['Controller health']='Recovering topology' if self.recovery is not None and self.recovery.active else 'Fault or topology check failed' if b.r.fault or not self.healthy.is_set() else 'Ready flag set' if b.ready else 'Not ready / draining'
         if self.recovery is not None and self.recovery.memory_wait:
-            result['Controller health']='Low memory - inference paused until 8 GiB available'
+            result['Controller health']='Low memory - inference paused until 2 GiB available'
         result['Backend version']='R11'
         result['Runtime patch']='R11.4'
         result['Residency loader']=self.loader.status if getattr(self,'loader',None) is not None else 'Unavailable'
@@ -476,7 +476,7 @@ def resume_with_memory_guard(native, bridge, recovery, initial):
 def waiting_for_ram(native, recovery):
     if not recovery.memory_wait or not recovery.due():
         return False
-    enough = native.rp_ram_probe() >= 8192
+    enough = native.rp_ram_probe() >= 2048
     if enough and recovery.memory_stable:
         return False
     recovery.memory_stable = enough

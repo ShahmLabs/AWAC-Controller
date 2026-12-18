@@ -58,7 +58,7 @@ def runner_arguments(backend, executable, weights, projector, port, key_file, co
         raise ValueError('Context or KV does not match the approved native profile')
     if (load_mode not in ('mmap', 'dio', 'none')
             or (load_mode == 'none' and backend != 'rtx-27b')
-            or (load_mode == 'dio' and backend in ('rtx-4b', 'rtx-4b-rp'))):
+            or (load_mode == 'dio' and backend == 'rtx-4b-rp')):
         raise ValueError('Unapproved native load mode')
     production_mtp = (mtp and backend == 'rtx-27b' and context == 131072 and kv == 'q4_0'
                       and load_mode == 'dio' and microbatch == 128 and strict_weights and warmup)

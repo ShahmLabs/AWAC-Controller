@@ -229,7 +229,7 @@ def make_native_factory(approval_sha256):
                 if backend == 'rtx-rp':
                     continue
                 large = backend == 'rtx-27b'
-                load_mode = 'dio' if large or backend in ('intel-4b', 'rtx-4b-small') else 'mmap'
+                load_mode = 'dio' if backend != 'rtx-4b-rp' else 'mmap'
                 settings[backend] = dict(files[MODEL_27B if large else MODEL_4B], port=port,
                                          context=131072 if large else CONTEXT_4B[backend],
                                          kv='q4_0' if large else KV_4B[backend],
