@@ -20,7 +20,7 @@ from residency_diagnostics import Incident, StartupTimeout, WorkerExited, curren
 from native_job import Job
 from residency_control import MODEL_RP
 from native_chat import RP_POLICY
-from runner_profile import INTEL_BACKENDS, is_vulkan_device, runner_arguments, select_native_device, verify_screening_profile
+from runner_profile import uses_intel, is_vulkan_device, runner_arguments, select_native_device, verify_screening_profile
 
 
 # Bounded additional WDDM shared-memory accounting for the strict text-only RP runner.
@@ -77,6 +77,7 @@ class NativeRunner:
         self.key_file = None
         self._live = None
         self._dedicated_vram = None
+        self.large_context = None
 
     def _http(self, endpoint, path, payload=None, authenticated=True, timeout=3):
         conn = http.client.HTTPConnection('127.0.0.1', endpoint.port, timeout=timeout)
@@ -106,7 +107,7 @@ class NativeRunner:
         env.update(PATH=os.pathsep.join((str(self.executable.parent), str(self.dll.parent),
                                        str(Path(os.environ['SystemRoot']) / 'System32'))),
                    GGML_BACKEND_PATH=str(self.dll),
-                   CUDA_VISIBLE_DEVICES='-1' if backend in INTEL_BACKENDS else '0')
+                   CUDA_VISIBLE_DEVICES='-1' if uses_intel(backend, self.large_context) else '0')
         if backend in ('rtx-27b', 'rtx-rp'):
             cache = self.state_dir / ('cuda-cache-' + backend[4:] + ('-mtp' if production_mtp else ''))
             cache.mkdir(exist_ok=True)
@@ -124,7 +125,7 @@ class NativeRunner:
                 raise
             print('AWAC RTX 4B device enumeration timed out; retrying once', flush=True)
             devices = subprocess.run(command, **options)
-        return select_native_device(backend, devices.stdout + '\n' + devices.stderr)
+        return select_native_device(backend, devices.stdout + '\n' + devices.stderr, large_context=self.large_context)
 
     def start(self, backend, *args, **kwargs):
         try:
@@ -164,7 +165,9 @@ class NativeRunner:
         try:
             with temp:
                 temp.write((endpoint.token + '\n').encode('ascii'))
-            intel_backend = backend in INTEL_BACKENDS
+            intel_backend = uses_intel(backend, self.large_context)
+            if backend == 'rtx-4b-small':
+                self.dll = self.compact_drivers[intel_backend]
             expected_dll = self.executable.parent / (
                 'vulkan/ggml-vulkan.dll' if intel_backend else 'cuda_v13/ggml-cuda.dll')
             if self.dll != expected_dll:
@@ -174,7 +177,7 @@ class NativeRunner:
             args = runner_arguments(backend, self.executable, weights, projector, port,
                                     self.key_file, context, kv, device=device,
                                     load_mode=load_mode, microbatch=microbatch, strict_weights=strict_weights,
-                                    warmup=warmup is not False, mtp=mtp, draft=draft)
+                                    warmup=warmup is not False, mtp=mtp, draft=draft, large_context=self.large_context)
             model = args[args.index('--alias')+1]
             self.worker['model'] = model
             self.job = Job()

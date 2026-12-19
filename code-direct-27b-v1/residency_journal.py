@@ -8,7 +8,7 @@ import time
 
 from initial_activation import atomic_json
 from residency_control import profile_models
-from runner_profile import INTEL_BACKENDS, is_vulkan_device
+from runner_profile import uses_intel, is_vulkan_device
 
 
 class ResidencyJournal:
@@ -23,6 +23,7 @@ class ResidencyJournal:
         self.vram_reserve_mib = vram_reserve_mib
         self._file_lock = threading.Lock()
         self.verified_epoch = None
+        self.large_context = None
 
     def read(self):
         try:
@@ -115,7 +116,7 @@ class ResidencyJournal:
                 created = datetime.fromisoformat(proof['created_utc'])
             except (TypeError, ValueError):
                 raise RuntimeError('Invalid native runner creation time') from None
-            device_ok = is_vulkan_device(proof['device']) if backend in INTEL_BACKENDS else proof['device'] == 'CUDA0'
+            device_ok = is_vulkan_device(proof['device']) if uses_intel(backend, self.large_context) else proof['device'] == 'CUDA0'
             if (created.utcoffset() is None or str(proof['executable']).casefold() != self.executable
                     or str(proof['sha256']).upper() != self.sha256 or proof['model'] != model
                     or not device_ok or proof['ready'] is not True):

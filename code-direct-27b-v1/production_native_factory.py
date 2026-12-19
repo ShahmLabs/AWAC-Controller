@@ -116,7 +116,7 @@ def make_native_factory(approval_sha256):
                 raise ValueError('An approved private port is required for each native backend')
             # These additions are pinned by the factory's launcher hash. Keep approved.json unchanged.
             drivers.update({backend: drivers['rtx-4b'] for backend in RP_PORTS})
-            drivers['rtx-4b-small'] = drivers['intel-4b']
+            drivers['rtx-4b-small'] = drivers['rtx-4b']
             ports = {**ports, **RP_PORTS, 'rtx-4b-small': 11443}
             all_ports = (*ports.values(), spec['listen_port'])
             if (len(set(all_ports)) != len(all_ports)
@@ -224,6 +224,8 @@ def make_native_factory(approval_sha256):
 
             runners = {name: NativeRunner(executable, runtime_dir / safe_relative(dll), pins['llama-server.exe'],
                                           pins[dll], private) for name, dll in drivers.items()}
+            # Both DLLs have passed NativeRunner's binary fingerprint checks.
+            runners['rtx-4b-small'].compact_drivers = {False: runners['rtx-4b'].dll, True: runners['intel-4b'].dll}
             settings = {}
             for backend, port in ports.items():
                 if backend == 'rtx-rp':

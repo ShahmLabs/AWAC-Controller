@@ -197,6 +197,8 @@ class NativeResidencyRuntime:
     def _configure_large_context(self, context=None):
         context = self.default_large_context if context is None else context
         self.settings['rtx-27b']['context'] = context
+        self.journal.large_context = context
+        self.runners['rtx-4b-small'].large_context = context
         self.settings['rtx-27b']['microbatch'] = 128 if context == 131072 else 64
         self.settings['rtx-27b']['mtp'] = context == 131072
         self.endpoints.large_context = context

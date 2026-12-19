@@ -13,17 +13,18 @@ CONTEXT_4B['rtx-4b-rp'] = CONTEXT_4B['rtx-4b'] // 2
 KV_4B = {'rtx-4b': 'f16', 'rtx-4b-small': 'q4_0', 'intel-4b': 'q8_0', 'rtx-4b-rp': 'q8_0'}
 RP_ASSISTANT = 'mtp-gemma-4-12B-it-Q8_0.gguf'
 # Keep the gateway's compact slot name stable across the normal/large handoff.
-INTEL_BACKENDS = frozenset({'intel-4b', 'rtx-4b-small'})
+def uses_intel(backend, large_context):
+    return backend == 'intel-4b' or (backend == 'rtx-4b-small' and large_context == 131072)
 
 
 def is_vulkan_device(device):
     return isinstance(device, str) and re.fullmatch(r'Vulkan[0-9]+', device) is not None
 
 
-def select_native_device(backend, enumeration):
+def select_native_device(backend, enumeration, *, large_context=None):
     if backend not in _MODELS:
         raise ValueError('Unknown native runner backend')
-    expected = (r'(Vulkan[0-9]+):[ \t]*Intel\(R\) Graphics' if backend in INTEL_BACKENDS else
+    expected = (r'(Vulkan[0-9]+):[ \t]*Intel\(R\) Graphics' if uses_intel(backend, large_context) else
                 r'(CUDA0):[ \t]*NVIDIA GeForce RTX 3090')
     matches = re.findall(r'^[ \t]*' + expected + r'(?=[ \t]*(?:\([0-9]+ MiB|\r?$))', enumeration, re.MULTILINE)
     if len(matches) != 1:
@@ -33,7 +34,7 @@ def select_native_device(backend, enumeration):
 
 def runner_arguments(backend, executable, weights, projector, port, key_file, context, kv, *,
                      device='CUDA0', load_mode='mmap', microbatch=512, strict_weights=False,
-                     warmup=True, mtp=False, draft=0):
+                     warmup=True, mtp=False, draft=0, large_context=None):
     model = _MODELS[backend]
     rp = backend == 'rtx-rp'
     if (type(draft) is not int or not 0 <= draft <= 4 or (draft and not rp)
@@ -43,7 +44,7 @@ def runner_arguments(backend, executable, weights, projector, port, key_file, co
         raise ValueError('Unapproved roleplay runner parameters')
     if (projector is None) != rp:
         raise ValueError('Only the roleplay runner is text-only')
-    if not (is_vulkan_device(device) if backend in INTEL_BACKENDS else device == 'CUDA0'):
+    if not (is_vulkan_device(device) if uses_intel(backend, large_context) else device == 'CUDA0'):
         raise ValueError('Native device does not match the approved backend')
     paths = [str(PureWindowsPath(value)) for value in (executable, weights, key_file)]
     if not rp:
