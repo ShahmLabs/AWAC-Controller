@@ -92,7 +92,7 @@ def runner_arguments(backend, executable, weights, projector, port, key_file, co
     cache = '256' if rp or backend == 'rtx-4b-small' else '2048'
     if production_mtp:
         # Keep a long conversation and an intervening short request in host RAM.
-        cache = '4096'
+        cache = '2560'
     args = [
         paths[0], '--model', paths[1], *([] if rp else ['--mmproj', paths[3]]), '--alias', model,
         '--host', '127.0.0.1', '--port', str(port), '--api-key-file', paths[2],
