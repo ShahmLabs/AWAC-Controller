@@ -28,6 +28,18 @@ from runner_profile import uses_intel, is_vulkan_device, runner_arguments, selec
 RP_SHARED_OVERHEAD_MIB = 128
 
 
+def _lower_gpu_priority(process):
+    try:
+        gdi = ctypes.WinDLL('gdi32')
+        handle = wintypes.HANDLE(int(process._handle))
+        # D3DKMT_SCHEDULINGPRIORITYCLASS_BELOW_NORMAL leaves priority to the desktop.
+        status = gdi.D3DKMTSetProcessSchedulingPriorityClass(handle, 1)
+        if status:
+            warnings.warn(f'GPU priority request failed with status {status}')
+    except (AttributeError, OSError) as error:
+        warnings.warn(f'GPU scheduling priority unavailable: {error}')
+
+
 def _process_creation(process):
     get_times = ctypes.WinDLL('kernel32', use_last_error=True).GetProcessTimes
     filetime = ctypes.POINTER(wintypes.FILETIME)
@@ -205,6 +217,8 @@ class NativeRunner:
                         raise WorkerExited('Worker exited during startup')
                     raise StartupTimeout('Worker health deadline expired')
                 self._verify_listener(port, process.pid)
+                if backend == 'rtx-27b' and context == 131072:
+                    _lower_gpu_priority(process)
                 probe = {'prompt': 'health', 'n_predict': 0}
                 if self._http(endpoint, '/completion', probe, authenticated=False) not in (401,403):
                     raise RuntimeError('Native runner accepted an unauthenticated request')

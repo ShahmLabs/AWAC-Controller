@@ -64,7 +64,7 @@ def runner_arguments(backend, executable, weights, projector, port, key_file, co
             or (load_mode == 'dio' and backend == 'rtx-4b-rp')):
         raise ValueError('Unapproved native load mode')
     production_mtp = (mtp and backend == 'rtx-27b' and context == 131072 and kv == 'q4_0'
-                      and load_mode == 'dio' and microbatch == 128 and strict_weights and warmup)
+                      and load_mode == 'dio' and microbatch == 64 and strict_weights and warmup)
     if not rp and (load_mode == 'none' or not warmup or mtp) and not production_mtp and (
             backend != 'rtx-27b' or context != 8192 or strict_weights or load_mode == 'dio'):
         raise ValueError('Requested runner flags do not match an approved screening or 128K MTP profile')
@@ -72,7 +72,10 @@ def runner_arguments(backend, executable, weights, projector, port, key_file, co
         raise ValueError('Unapproved native microbatch size')
     if strict_weights and backend not in ('rtx-27b', 'rtx-rp'):
         raise ValueError('Strict weight placement requires an approved CUDA profile')
-    cache = '256' if rp or backend == 'rtx-4b-small' or (backend == 'rtx-27b' and context == 131072) else '2048'
+    cache = '256' if rp or backend == 'rtx-4b-small' else '2048'
+    if production_mtp:
+        # Keep a long conversation and an intervening short request in host RAM.
+        cache = '2560'
     args = [
         paths[0], '--model', paths[1], *([] if rp else ['--mmproj', paths[3]]), '--alias', model,
         '--host', '127.0.0.1', '--port', str(port), '--api-key-file', paths[2],
@@ -82,7 +85,7 @@ def runner_arguments(backend, executable, weights, projector, port, key_file, co
         '--log-verbosity', '4',
         '-c', str(context), '--load-mode', load_mode, '--flash-attn', 'on',
         '--cache-type-k', kv, '--cache-type-v', kv, '--cache-ram', cache,
-        '-b', '512', '-ub', str(microbatch), '--spec-type', 'draft-mtp' if mtp else 'none',
+        '-b', '256' if production_mtp else '512', '-ub', str(microbatch), '--spec-type', 'draft-mtp' if mtp else 'none',
     ]
     if backend == 'rtx-27b' and context == 131072:
         args.extend(('--ctx-checkpoints', '8'))
