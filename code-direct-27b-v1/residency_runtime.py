@@ -1,4 +1,21 @@
-"""Native listeners and runner lifecycle owned by one AWAC controller."""
+"""Summary: Native listeners and runner lifecycle owned by one AWAC controller.
+Description: Manage native listeners and enforce placement limits.
+Name: residency_runtime.py
+Component: AWAC
+Maintainer: HomeLab
+Execution: Application
+Trigger: AWAC native controller import
+Parameters: No CLI. Call through the controller runtime.
+Dependencies: Python and AWAC native residency modules on Windows
+Permissions: Controller service identity
+Inputs: Approved endpoints, runner identities and memory signals
+Outputs: Runtime health and placement decisions
+Logging: Controller logs
+ExitCodes: Library returns results or raises exceptions
+SideEffects: Manages listeners and model processes
+Recovery: Check capacity and reconcile the current runtime
+Example: Import residency_runtime from the AWAC runtime
+"""
 from contextlib import ExitStack
 from residency_diagnostics import Incident, LoadCancelled, tracking
 import re

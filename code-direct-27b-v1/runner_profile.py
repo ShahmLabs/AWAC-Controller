@@ -1,4 +1,21 @@
-"""Build the native Windows launch command for an approved runner identity."""
+"""Summary: Build the native Windows launch command for an approved runner identity.
+Description: Validate device selection and construct process arguments.
+Name: runner_profile.py
+Component: AWAC
+Maintainer: HomeLab
+Execution: Application
+Trigger: AWAC native controller import
+Parameters: No CLI. Call through the controller runtime.
+Dependencies: Python and AWAC native residency modules on Windows
+Permissions: Controller service identity
+Inputs: Approved model and device profile
+Outputs: Runner arguments and validation results
+Logging: Controller logs
+ExitCodes: Library returns results or raises exceptions
+SideEffects: Builds launch configuration without starting the process
+Recovery: Correct the approved device configuration and repeat validation
+Example: Import runner_profile from the AWAC runtime
+"""
 from pathlib import PureWindowsPath
 import re
 

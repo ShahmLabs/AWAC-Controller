@@ -1,4 +1,21 @@
-"""Construct the native runtime from a launcher-pinned production approval."""
+"""Summary: Construct the native runtime from a launcher-pinned production approval.
+Description: Check profile weights and memory before constructing the runtime.
+Name: production_native_factory.py
+Component: AWAC
+Maintainer: HomeLab
+Execution: Application
+Trigger: AWAC native controller import
+Parameters: No CLI. Call through the controller runtime.
+Dependencies: Python and AWAC native residency modules on Windows
+Permissions: Controller service identity
+Inputs: Pinned approval and model metadata
+Outputs: Runtime factory and memory checks
+Logging: Controller logs
+ExitCodes: Library returns results or raises exceptions
+SideEffects: Reads protected files and system memory
+Recovery: Verify the approved profile and available memory
+Example: Import production_native_factory from the AWAC runtime
+"""
 from contextlib import ExitStack
 import ctypes
 from ctypes import wintypes

@@ -1,4 +1,21 @@
-"""Own one authenticated Windows runner and its complete process tree."""
+"""Summary: Own one authenticated Windows runner and its complete process tree.
+Description: Track child ownership from launch through shutdown.
+Name: native_runner.py
+Component: AWAC
+Maintainer: HomeLab
+Execution: Application
+Trigger: AWAC native controller import
+Parameters: No CLI. Call through the controller runtime.
+Dependencies: Python and AWAC native residency modules on Windows
+Permissions: Controller service identity
+Inputs: Approved executable, arguments and job configuration
+Outputs: Owned process handle and status
+Logging: Controller logs
+ExitCodes: Library returns results or raises exceptions
+SideEffects: Starts and stops the owned process tree
+Recovery: Check recorded process identities before recovery
+Example: Import native_runner from the AWAC runtime
+"""
 import ctypes
 from ctypes import wintypes
 from datetime import datetime, timedelta, timezone

@@ -1,4 +1,21 @@
-"""Persist native residency intent and confirmed process identities."""
+"""Summary: Persist native residency intent and confirmed process identities.
+Description: Record requested and confirmed model state for recovery.
+Name: residency_journal.py
+Component: AWAC
+Maintainer: HomeLab
+Execution: Application
+Trigger: AWAC native controller import
+Parameters: No CLI. Call through the controller runtime.
+Dependencies: Python and AWAC native residency modules on Windows
+Permissions: Controller service identity
+Inputs: Current intent and runner identities
+Outputs: Persistent residency records
+Logging: Controller logs
+ExitCodes: Library returns results or raises exceptions
+SideEffects: Writes journal state
+Recovery: Reconcile recorded identities with running processes
+Example: Import residency_journal from the AWAC runtime
+"""
 from datetime import datetime, timezone
 import json
 from pathlib import Path

@@ -1,4 +1,21 @@
-"""Bounded Windows boot grace for Kuma and readiness-gated WhisperSubs generation."""
+"""Summary: Bounded Windows boot grace for Kuma and readiness-gated WhisperSubs generation.
+Description: Wait for local media services during the boot grace period before requesting subtitle generation.
+Name: ai_startup.py
+Component: AWAC
+Maintainer: HomeLab
+Execution: Application
+Trigger: AWAC boot sequence
+Parameters: No arguments
+Dependencies: PowerShell 7, Docker, Jellyfin, WhisperSubs and AWAC maintenance gate
+Permissions: Authorized controller account
+Inputs: Windows uptime and local health responses
+Outputs: Readiness observations and generation request
+Logging: boot.log beside the script
+ExitCodes: 0 when complete. Readiness timeout raises an error.
+SideEffects: Can trigger service recovery and subtitle generation
+Recovery: Read boot.log and verify service readiness. Daily generation remains enabled.
+Example: Use the AWAC boot sequence
+"""
 
 import ctypes
 import http.client

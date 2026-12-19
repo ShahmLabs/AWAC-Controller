@@ -1,4 +1,21 @@
-"""One request queue for on-demand and operator-controlled residency."""
+"""Summary: One request queue for on-demand and operator-controlled residency.
+Description: Serialize load and release requests and report rollback outcomes.
+Name: residency_requests.py
+Component: AWAC
+Maintainer: HomeLab
+Execution: Application
+Trigger: AWAC native controller import
+Parameters: No CLI. Call through the controller runtime.
+Dependencies: Python and AWAC native residency modules on Windows
+Permissions: Controller service identity
+Inputs: Profile requests and pressure signals
+Outputs: Request outcomes and holds
+Logging: Controller logs
+ExitCodes: Library returns results or raises exceptions
+SideEffects: Queues changes to model residency
+Recovery: Check the active profile and pending requests
+Example: Import residency_requests from the AWAC runtime
+"""
 from native_chat import RP_POLICY
 from residency_diagnostics import Incident, LoadCancelled, current, tracking
 import logging

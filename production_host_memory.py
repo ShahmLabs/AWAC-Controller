@@ -1,4 +1,21 @@
-"""Permanent protected controller entry point. Refuses to start without a verified activation receipt."""
+"""Summary: Permanent protected controller entry point. Refuses to start without a verified activation receipt.
+Description: Coordinate the verified production runtime, workload admission and recovery.
+Name: production_host_memory.py
+Component: AWAC
+Maintainer: HomeLab
+Execution: Application
+Trigger: Protected controller launcher
+Parameters: Required positional installation root. The launcher may supply a native factory and benchmark manifest digest.
+Dependencies: Windows, AWAC runtime modules and Docker
+Permissions: Local SYSTEM
+Inputs: Approved installation root, activation state and controller requests
+Outputs: Controller endpoints, journal updates and health observations
+Logging: Launcher stdout and stderr
+ExitCodes: 0 after clean shutdown, 1 on startup or runtime failure
+SideEffects: Manages workload processes, leases and recovery state
+Recovery: Check the protected activation state and controller logs before restarting through the approved launcher
+Example: Start through the AWAC controller task
+"""
 import json,os,sys,time,threading,sqlite3,hashlib,re,ntpath,subprocess
 from contextlib import closing, contextmanager
 from pathlib import Path

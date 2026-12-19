@@ -1,4 +1,21 @@
-"""Apply one controller-owned native residency transition."""
+"""Summary: Apply one controller-owned native residency transition.
+Description: Drain requests and settle profile handoffs before reopening admission.
+Name: residency_transition.py
+Component: AWAC
+Maintainer: HomeLab
+Execution: Application
+Trigger: AWAC native controller import
+Parameters: No CLI. Call through the controller runtime.
+Dependencies: Python and AWAC native residency modules on Windows
+Permissions: Controller service identity
+Inputs: Current runners, endpoints and requested profile
+Outputs: Transition result and restored endpoints
+Logging: Controller logs
+ExitCodes: Library returns results or raises exceptions
+SideEffects: May drain or restart owned backends
+Recovery: Review the residency journal before retrying a handoff
+Example: Import residency_transition from the AWAC runtime
+"""
 import time
 
 from residency_control import profile_models
