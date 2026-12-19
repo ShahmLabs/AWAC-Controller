@@ -26,6 +26,7 @@ from runner_profile import uses_intel, is_vulkan_device, runner_arguments, selec
 # Bounded additional WDDM shared-memory accounting for the strict text-only RP runner.
 # This is not a CPU offload budget: CUDA allocation and host placement proofs remain mandatory.
 RP_SHARED_OVERHEAD_MIB = 128
+PACED_CUDA = 'cuda_v13/ggml-cuda-paced.dll'
 
 
 def _lower_gpu_priority(process):
@@ -181,7 +182,7 @@ class NativeRunner:
             if backend == 'rtx-4b-small':
                 self.dll = self.compact_drivers[intel_backend]
             expected_dll = self.executable.parent / (
-                'vulkan/ggml-vulkan.dll' if intel_backend else 'cuda_v13/ggml-cuda.dll')
+                'vulkan/ggml-vulkan.dll' if intel_backend else PACED_CUDA)
             if self.dll != expected_dll:
                 raise RuntimeError('Native backend DLL does not match the authorized device')
             env = self._environment(backend, production_mtp=mtp and strict_weights)
