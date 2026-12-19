@@ -116,7 +116,7 @@ def make_native_factory(approval_sha256):
                 raise ValueError('An approved private port is required for each native backend')
             # These additions are pinned by the factory's launcher hash. Keep approved.json unchanged.
             drivers.update({backend: drivers['rtx-4b'] for backend in RP_PORTS})
-            drivers['rtx-4b-small'] = drivers['rtx-4b']
+            drivers['rtx-4b-small'] = drivers['intel-4b']
             ports = {**ports, **RP_PORTS, 'rtx-4b-small': 11443}
             all_ports = (*ports.values(), spec['listen_port'])
             if (len(set(all_ports)) != len(all_ports)

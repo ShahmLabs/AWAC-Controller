@@ -12,6 +12,8 @@ CONTEXT_4B = {'rtx-4b': 32768, 'rtx-4b-small': 4096, 'intel-4b': 16384}
 CONTEXT_4B['rtx-4b-rp'] = CONTEXT_4B['rtx-4b'] // 2
 KV_4B = {'rtx-4b': 'f16', 'rtx-4b-small': 'q4_0', 'intel-4b': 'q8_0', 'rtx-4b-rp': 'q8_0'}
 RP_ASSISTANT = 'mtp-gemma-4-12B-it-Q8_0.gguf'
+# Keep the gateway's compact slot name stable across the normal/large handoff.
+INTEL_BACKENDS = frozenset({'intel-4b', 'rtx-4b-small'})
 
 
 def is_vulkan_device(device):
@@ -21,7 +23,7 @@ def is_vulkan_device(device):
 def select_native_device(backend, enumeration):
     if backend not in _MODELS:
         raise ValueError('Unknown native runner backend')
-    expected = (r'(Vulkan[0-9]+):[ \t]*Intel\(R\) Graphics' if backend == 'intel-4b' else
+    expected = (r'(Vulkan[0-9]+):[ \t]*Intel\(R\) Graphics' if backend in INTEL_BACKENDS else
                 r'(CUDA0):[ \t]*NVIDIA GeForce RTX 3090')
     matches = re.findall(r'^[ \t]*' + expected + r'(?=[ \t]*(?:\([0-9]+ MiB|\r?$))', enumeration, re.MULTILINE)
     if len(matches) != 1:
@@ -41,7 +43,7 @@ def runner_arguments(backend, executable, weights, projector, port, key_file, co
         raise ValueError('Unapproved roleplay runner parameters')
     if (projector is None) != rp:
         raise ValueError('Only the roleplay runner is text-only')
-    if not (is_vulkan_device(device) if backend == 'intel-4b' else device == 'CUDA0'):
+    if not (is_vulkan_device(device) if backend in INTEL_BACKENDS else device == 'CUDA0'):
         raise ValueError('Native device does not match the approved backend')
     paths = [str(PureWindowsPath(value)) for value in (executable, weights, key_file)]
     if not rp:

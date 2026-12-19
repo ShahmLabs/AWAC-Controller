@@ -20,7 +20,7 @@ from residency_diagnostics import Incident, StartupTimeout, WorkerExited, curren
 from native_job import Job
 from residency_control import MODEL_RP
 from native_chat import RP_POLICY
-from runner_profile import is_vulkan_device, runner_arguments, select_native_device, verify_screening_profile
+from runner_profile import INTEL_BACKENDS, is_vulkan_device, runner_arguments, select_native_device, verify_screening_profile
 
 
 # Bounded additional WDDM shared-memory accounting for the strict text-only RP runner.
@@ -106,7 +106,7 @@ class NativeRunner:
         env.update(PATH=os.pathsep.join((str(self.executable.parent), str(self.dll.parent),
                                        str(Path(os.environ['SystemRoot']) / 'System32'))),
                    GGML_BACKEND_PATH=str(self.dll),
-                   CUDA_VISIBLE_DEVICES='-1' if backend == 'intel-4b' else '0')
+                   CUDA_VISIBLE_DEVICES='-1' if backend in INTEL_BACKENDS else '0')
         if backend in ('rtx-27b', 'rtx-rp'):
             cache = self.state_dir / ('cuda-cache-' + backend[4:] + ('-mtp' if production_mtp else ''))
             cache.mkdir(exist_ok=True)
@@ -164,7 +164,7 @@ class NativeRunner:
         try:
             with temp:
                 temp.write((endpoint.token + '\n').encode('ascii'))
-            intel_backend = backend == 'intel-4b'
+            intel_backend = backend in INTEL_BACKENDS
             expected_dll = self.executable.parent / (
                 'vulkan/ggml-vulkan.dll' if intel_backend else 'cuda_v13/ggml-cuda.dll')
             if self.dll != expected_dll:
