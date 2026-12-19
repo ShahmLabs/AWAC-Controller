@@ -9,7 +9,7 @@ import re
 import subprocess
 
 from native_chat import MODEL_4B
-from native_runner import NativeRunner, PACED_CUDA
+from native_runner import NativeRunner
 from runner_profile import CONTEXT_4B, KV_4B, RP_ASSISTANT
 from native_chat import RP_POLICY, load_rp_policy
 from residency_control import MODEL_RP, MODEL_27B
@@ -109,8 +109,8 @@ def make_native_factory(approval_sha256):
                 raise ValueError('Unexpected native residency approval fields')
             if not re.fullmatch(r'GPU-[0-9A-Fa-f-]{36}', spec['gpu_uuid']):
                 raise ValueError('An approved NVIDIA GPU UUID is required')
-            drivers = {'rtx-4b': PACED_CUDA, 'intel-4b': 'vulkan/ggml-vulkan.dll',
-                       'rtx-27b': PACED_CUDA}
+            drivers = {'rtx-4b': 'cuda_v13/ggml-cuda.dll', 'intel-4b': 'vulkan/ggml-vulkan.dll',
+                       'rtx-27b': 'cuda_v13/ggml-cuda.dll'}
             ports = spec['runner_ports']
             if set(ports) != set(drivers):
                 raise ValueError('An approved private port is required for each native backend')
@@ -134,8 +134,7 @@ def make_native_factory(approval_sha256):
                 raise ValueError('The approved catalog must contain the public 4B and 27B names')
 
             runtime_dir = private / 'runtime'
-            # Keep the original runtime verified alongside the launcher-pinned paced backend.
-            pins = {**spec['runtime_files'], PACED_CUDA: 'C781D954FA8D82817AE91F7B0D16ABE4F60F710FCA7F6F2E6266F6FCDDD6FDDF'}
+            pins = spec['runtime_files']
             if not {'llama-server.exe', *drivers.values()} <= pins.keys():
                 raise RuntimeError('Approved runtime binary inventory is incomplete')
             for name, digest in pins.items():
