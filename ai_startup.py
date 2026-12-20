@@ -28,7 +28,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-root = Path(r"C:\Program Files\AWAC")
+root = Path(r"C:\Program Files\HomeLab\AWAC\Controller")
 state = root / "state"
 sys.path[:0] = [str(root), str(state / "whispersubs-monitor-v15")]
 import KumaSync as kuma
@@ -154,7 +154,7 @@ def generate(check_only=False):
     """,
         ]
     )
-    db = sqlite3.connect("file:D:/Jellyfin/Data/data/jellyfin.db?mode=ro", uri=True)
+    db = sqlite3.connect("file:D:/Services/Jellyfin/Data/data/jellyfin.db?mode=ro", uri=True)
     try:
         ((key,),) = db.execute(
             "SELECT AccessToken FROM ApiKeys WHERE Name='Homelab Visualizer'"
@@ -217,7 +217,7 @@ def main():
                         r"C:\Windows\System32\schtasks.exe",
                         "/Run",
                         "/TN",
-                        r"\Custom - Ollama - Inference Readiness",
+                        r"\HomeLab\AI\Ollama\VerifyInferenceReadiness",
                     ],
                     timeout=15,
                     check=False,
