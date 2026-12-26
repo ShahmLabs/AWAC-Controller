@@ -143,7 +143,7 @@ foreach ($process in $processes.Values) {
     if ($parent.ExecutablePath -ine $image -or $parent.SessionId -ne $process.SessionId) { exit 2 }
     # Pin this machine's verified Opera GX build. Require the publisher again on updates.
     $stage=14
-    if ((ImageDigest $image) -ne '97864A49DF18B74FB834D01BFCC6221E69DA7DD3B443E7ED544000FFA24CC7DA') {
+    if ((ImageDigest $image) -ne 'A642D0525B5A05764AB978931E9AAFE19682495473C7CB93920D3DF8CE5FE225') {
         $stage=15
         $signature=Get-AuthenticodeSignature -LiteralPath $image
         if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo('SimpleName',$false) -ne 'Opera Norway AS') { exit 15 }
