@@ -51,23 +51,39 @@ def known_desktop_gpu_rows(rows, windows_dir, program_files):
         return False
     windows = ntpath.normcase(windows_dir)
     packages = ntpath.normcase(ntpath.join(program_files, 'WindowsApps'))
-    total = 0
+    # Keep application rendering separate from Windows composition overhead.
+    total = opera = compositor = desktop = 0
     for row in rows:
         pid, engine, percent = row['pid'], row['engine'], row['percent']
         if type(pid) is not int or pid <= 0 or engine not in ('3d', 'copy'):
             return False
-        if type(percent) not in (int,float) or not 0 < percent <= 20:
+        if type(percent) not in (int,float) or not 0 < percent <= 40:
             return False
         total += percent
         name = row['name'].lower()
         image = ntpath.normcase(row['image'])
-        if pid == 4 and name == 'system' and engine == 'copy' and percent <= 1:
+        if name == 'dwm.exe' and image == ntpath.join(windows, 'system32', name):
+            compositor += percent
+            if compositor > 40:
+                return False
+            continue
+        if name == 'opera.exe' and row.get('opera_gpu') is True:
+            opera += percent
+            if opera > 12:
+                return False
+            continue
+        if ((name == 'wallpaper64.exe' and row.get('wallpaper_verified') is True)
+                or (name == 'windowsterminal.exe' and re.fullmatch(
+                    re.escape(packages) + r'\\microsoft\.windowsterminal_[0-9.]+_x64__8wekyb3d8bbwe\\windowsterminal\.exe', image))):
+            desktop += percent
+            if desktop > 3:
+                return False
+            continue
+        if pid == 4 and name == 'system' and engine == 'copy' and percent <= 3:
             continue
         if name == 'csrss.exe' and row['sid'] == 'S-1-5-18' and percent <= 1:
             if not image or image == ntpath.join(windows, 'system32', name):
                 continue
-        if name == 'dwm.exe' and image == ntpath.join(windows, 'system32', name):
-            continue
         if name == 'explorer.exe' and image == ntpath.join(windows, name):
             continue
         if (name == 'windhawk.exe' and engine == '3d' and percent <= 0.1
@@ -77,35 +93,75 @@ def known_desktop_gpu_rows(rows, windows_dir, program_files):
                 re.escape(packages) + r'\\openai\.codex_[0-9.]+_x64__2p2nqsd0c76g0\\app\\chatgpt\.exe', image):
             continue
         return False
-    return total <= 20
+    return total <= 50 and total - compositor - opera <= 20
 
 
-def desktop_gpu_activity():
+def desktop_gpu_activity(allow_empty=False):
     # Sample all adapters conservatively. The NVIDIA sample still validates the
     # approved RTX UUID, dedicated allocation, driver model and display state.
     script = r"""
 $ErrorActionPreference='Stop'
+$stage=10
+trap { exit $stage }
+function ImageDigest([string]$path) {
+    # Use the framework directly in the service's restricted module environment.
+    $stream=[IO.File]::Open($path,'Open','Read','ReadWrite, Delete')
+    try {
+        $sha=[Security.Cryptography.SHA256]::Create()
+        try { [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') }
+        finally { $sha.Dispose() }
+    } finally { $stream.Dispose() }
+}
 $s=(Get-Counter '\GPU Engine(*)\Utilization Percentage' -MaxSamples 2 -SampleInterval 1)[-1].CounterSamples
-if (!$s -or ($s | Where-Object Status -ne 0)) { exit 1 }
+if (!$s -or ($s | Where-Object Status -ne 0)) { exit 10 }
 $active=@(foreach ($sample in $s) {
     if ($sample.CookedValue -eq 0) { continue }
-    if ($sample.InstanceName -notmatch '^pid_(\d+)_luid_.*_engtype_([a-z0-9]+)$') { exit 1 }
+    if ($sample.InstanceName -notmatch '^pid_(\d+)_luid_.*_engtype_([a-z0-9]+)$') { exit 11 }
     [pscustomobject]@{pid=[int]$Matches[1];engine=$Matches[2];percent=$sample.CookedValue}
 })
-if (!$active) { exit 1 }
+if (!$active) { Write-Output '[]'; exit 0 }
+$stage=12
 $filter=($active.pid | Sort-Object -Unique | ForEach-Object { "ProcessId = $_" }) -join ' OR '
 $processes=@{}
 Get-CimInstance Win32_Process -Filter $filter | ForEach-Object { $processes[[int]$_.ProcessId] = $_ }
+$operaGpu=@{}
+$wallpaper=@{}
+foreach ($process in $processes.Values) {
+    if ($process.Name -ieq 'wallpaper64.exe') {
+        $stage=3
+        if ($process.ExecutablePath -ine 'D:\SteamLibrary\steamapps\common\wallpaper_engine\wallpaper64.exe') { exit 3 }
+        if ((ImageDigest $process.ExecutablePath) -ne 'E5260200EE4FF67BC5B9E4FDDACBBA52B63C4184F57E21439C2933B4101C236E') { exit 3 }
+        $wallpaper[[int]$process.ProcessId]=$true
+        continue
+    }
+    if ($process.Name -ine 'opera.exe') { continue }
+    $stage=2
+    if ($process.CommandLine -notmatch '(?:^|\s)--type=gpu-process(?:\s|$)') { exit 2 }
+    $image=$process.ExecutablePath
+    if ($image -notmatch '^C:\\(?:Users\\[^\\]+\\AppData\\Local\\Programs|Program Files)\\Opera(?: GX)?\\opera\.exe$') { exit 2 }
+    $parent=Get-CimInstance Win32_Process -Filter "ProcessId = $($process.ParentProcessId)"
+    if ($parent.ExecutablePath -ine $image -or $parent.SessionId -ne $process.SessionId) { exit 2 }
+    # Pin this machine's verified Opera GX build. Require the publisher again on updates.
+    $stage=14
+    if ((ImageDigest $image) -ne '97864A49DF18B74FB834D01BFCC6221E69DA7DD3B443E7ED544000FFA24CC7DA') {
+        $stage=15
+        $signature=Get-AuthenticodeSignature -LiteralPath $image
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo('SimpleName',$false) -ne 'Opera Norway AS') { exit 15 }
+    }
+    $stage=16
+    $operaGpu[[int]$process.ProcessId]=$true
+}
+$stage=13
 $records=@(foreach ($row in $active) {
     $process=$processes[$row.pid]
-    if (!$process) { exit 1 }
+    if (!$process) { exit 12 }
     $sid=''
     if ($process.Name -ieq 'csrss.exe') {
         $owner=Invoke-CimMethod -InputObject $process -MethodName GetOwnerSid
-        if ($owner.ReturnValue -ne 0) { exit 1 }
+        if ($owner.ReturnValue -ne 0) { exit 13 }
         $sid=$owner.Sid
     }
-    @{pid=$row.pid;engine=$row.engine;percent=$row.percent;name=$process.Name;image=[string]$process.ExecutablePath;sid=$sid}
+    @{pid=$row.pid;engine=$row.engine;percent=$row.percent;name=$process.Name;image=[string]$process.ExecutablePath;sid=$sid;opera_gpu=($operaGpu[$row.pid] -eq $true);wallpaper_verified=($wallpaper[$row.pid] -eq $true)}
 })
 ConvertTo-Json -InputObject $records -Compress
 """
@@ -113,10 +169,28 @@ ConvertTo-Json -InputObject $records -Compress
         windows = os.environ['SystemRoot']
         powershell = Path(windows) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
         result = subprocess.run([str(powershell), '-NoProfile', '-NonInteractive', '-Command', script],
-                                capture_output=True, text=True, timeout=8, check=True,
+                                capture_output=True, text=True, timeout=12, check=True,
                                 creationflags=subprocess.CREATE_NO_WINDOW)
-        return known_desktop_gpu_rows(json.loads(result.stdout), windows, os.environ['ProgramFiles'])
-    except (KeyError, TypeError, AttributeError, ValueError, OSError, subprocess.SubprocessError):
+        rows = json.loads(result.stdout)
+        if allow_empty and rows == []:
+            return True
+        if known_desktop_gpu_rows(rows, windows, os.environ['ProgramFiles']):
+            if any(row.get('opera_gpu') is True for row in rows):
+                print('AWAC desktop verified Opera rendering', flush=True)
+            return True
+        reason = 'unknown process or rendering budget'
+        if any(row['engine'] not in ('3d', 'copy') for row in rows):
+            reason = 'non-rendering engine'
+        print('AWAC desktop rejected: '+reason, flush=True)
+        return False
+    except subprocess.CalledProcessError as exc:
+        reason = {2: 'Opera process', 3: 'wallpaper identity', 10: 'counter sample', 11: 'engine format',
+                  12: 'process lookup', 13: 'system identity', 14: 'Opera image digest',
+                  15: 'Opera publisher', 16: 'Opera process binding'}.get(exc.returncode, 'probe error')
+        print('AWAC desktop rejected: '+reason, flush=True)
+        return False
+    except (KeyError, TypeError, AttributeError, ValueError, OSError, subprocess.SubprocessError) as exc:
+        print("AWAC desktop evidence unavailable: "+type(exc).__name__, flush=True)
         return False
 
 
@@ -141,7 +215,7 @@ def abort_unapplied_acquisition(coordinator):
         return True
 
 
-def training_idle_with_progress(evidence, adapters, *, clock=time.monotonic, sleep=time.sleep, log=lambda message: print(message, flush=True), window=50, display_release=False, display_acquire=None):
+def training_idle_with_progress(evidence, adapters, *, clock=time.monotonic, sleep=time.sleep, log=lambda message: print(message, flush=True), window=50, display_release=False, display_probe=None):
     """Keep strict idle by default, with bounded WDDM allowances when verified."""
     from adapters import GpuEvidence
     import re
@@ -172,7 +246,7 @@ def training_idle_with_progress(evidence, adapters, *, clock=time.monotonic, sle
             return False
         stage = 'GPU sampling'
         start = clock(); good = 0
-        sample_display = display_release or display_acquire is not None
+        sample_display = display_probe is not None
         while clock() - start < window:
             query = 'uuid,memory.used,utilization.gpu'
             if sample_display:
@@ -186,14 +260,14 @@ def training_idle_with_progress(evidence, adapters, *, clock=time.monotonic, sle
             used, utilization = int(fields[1]), int(fields[2])
             idle = GpuEvidence.idle(','.join(fields[:3]), evidence.uuid, ceiling)
             display_budget = fields[3:] == ['WDDM', 'Enabled'] and used <= min(ceiling, 1536)
-            release_ok = display_release and display_budget and utilization <= 30
-            acquire_ok = (not idle and not display_release and display_acquire is not None
-                          and display_budget and utilization <= 20 and display_acquire() is True)
-            good = good + 1 if idle or release_ok or acquire_ok else 0
-            if release_ok and not idle:
-                emit('GPU release sample within WDDM display budget')
-            if acquire_ok:
-                emit('GPU acquisition sample attributed to bounded WDDM desktop activity')
+            # Check engines even at 0%: NVIDIA rounds short compute bursts down.
+            accepted = idle
+            if sample_display:
+                accepted = (idle or (display_budget and utilization <= 50)) and display_probe(allow_empty=idle) is True
+                if accepted and not idle:
+                    action = 'release' if display_release else 'acquisition'
+                    emit('GPU '+action+' sample attributed to bounded WDDM desktop activity')
+            good = good + 1 if accepted else 0
             emit('GPU sample: '+fields[1]+'/'+str(ceiling)+' MiB; '+fields[2]+'% utilization; consecutive '+str(good)+'/3; elapsed '+str(round(clock()-start,1))+'s')
             if clock()-start >= window:
                 break
@@ -633,11 +707,11 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
                         setattr(adapter,operation,trace_operation(name,operation,getattr(adapter,operation)))
                 original_idle=bridge.u.gpu_idle
                 def idle_with_evidence():
-                    # Acquisition and release retain separate, bounded display checks.
+                    # Apply the same engine attribution at both ownership boundaries.
                     held=bridge.u._lease() is not None
                     result=training_idle_with_progress(original_idle,bridge.u.c.adapters,
                                                        display_release=held,
-                                                       display_acquire=None if held else desktop_gpu_activity)
+                                                       display_probe=desktop_gpu_activity)
                     print('AWAC GPU idle evidence: '+str(result),flush=True)
                     return result
                 bridge.u.gpu_idle=idle_with_evidence
