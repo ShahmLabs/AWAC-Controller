@@ -1,0 +1,24 @@
+# Refresh both native_pins in Start-AWACController.ps1 after applying this patch.
+--- a/state/native-residency/code-direct-27b-v1/residency_runtime.py
++++ b/state/native-residency/code-direct-27b-v1/residency_runtime.py
+@@ -227,5 +227,5 @@
+         self.journal.large_context = context
+         self.runners['rtx-4b-small'].large_context = context
+-        self.settings['rtx-27b']['microbatch'] = 64
++        self.settings['rtx-27b']['microbatch'] = 256 if context == 131072 else 64
+         self.settings['rtx-27b']['mtp'] = context == 131072
+         self.endpoints.large_context = context
+--- a/state/native-residency/code-direct-27b-v1/runner_profile.py
++++ b/state/native-residency/code-direct-27b-v1/runner_profile.py
+@@ -66,9 +66,9 @@
+         raise ValueError('Unapproved native load mode')
+     production_mtp = (mtp and backend == 'rtx-27b' and context == 131072 and kv == 'q4_0'
+-                      and load_mode == 'dio' and microbatch == 64 and strict_weights and warmup)
++                      and load_mode == 'dio' and microbatch == 256 and strict_weights and warmup)
+     if not rp and (load_mode == 'none' or not warmup or mtp) and not production_mtp and (
+             backend != 'rtx-27b' or context != 8192 or strict_weights or load_mode == 'dio'):
+         raise ValueError('Requested runner flags do not match an approved screening or 128K MTP profile')
+-    if type(microbatch) is not int or (not rp and microbatch != (64 if backend == 'rtx-4b-small' else 512) and (backend != 'rtx-27b' or microbatch not in (64, 128))):
++    if type(microbatch) is not int or (not rp and not production_mtp and microbatch != (64 if backend == 'rtx-4b-small' else 512) and (backend != 'rtx-27b' or microbatch not in (64, 128))):
+         raise ValueError('Unapproved native microbatch size')
+     if strict_weights and backend not in ('rtx-27b', 'rtx-rp'):
