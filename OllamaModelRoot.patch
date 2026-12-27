@@ -1,0 +1,17 @@
+# Refresh hybrid.py in the benchmark manifest, then pin the updated benchmark
+# manifest and native approval SHA-256 values in Start-AWACController.ps1.
+--- a/state/native-residency/approved.json
++++ b/state/native-residency/approved.json
+@@ -63,3 +63,3 @@
+   },
+-  "model_root": "D:\\Docker\\Maintenance\\Ollama-Hybrid-01\\models",
++  "model_root": "D:\\AI\\Models\\Ollama",
+   "model_inventory": {
+--- a/state/benchmark-code/hybrid.py
++++ b/state/benchmark-code/hybrid.py
+@@ -161,4 +161,4 @@
+ def store_models():
+     inventory=json.loads(m.journal.read_text(encoding='utf-8-sig'))['source_models']
+-    dest=BASE/'models';no_reparse(dest)
++    dest=P(r'D:\AI\Models\Ollama');no_reparse(dest)
+     matches=[n for n in inventory if n.startswith('manifests/') and 'qwen3.5' in n.lower() and n.endswith('/4b-q4_K_M')]
