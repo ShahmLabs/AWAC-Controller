@@ -1,0 +1,45 @@
+--- a/chunk-proxy.py
++++ b/chunk-proxy.py
+@@ -127,3 +127,5 @@
+-    mime = b'MIME-Version: 1.0\r\nContent-Type: ' + content_type.encode('latin1') + b'\r\n\r\n' + raw
+-    msg = email.parser.BytesParser(policy=email.policy.default).parsebytes(mime)
+-    if not msg.is_multipart():
++    # Parse only headers as MIME. Decoding the WAV as email text multiplies peak RAM.
++    parser = email.parser.BytesHeaderParser(policy=email.policy.default)
++    msg = parser.parsebytes(b'Content-Type: ' + content_type.encode('latin1') + b'\r\n\r\n')
++    boundary = msg.get_boundary()
++    if msg.get_content_type() != 'multipart/form-data' or not boundary or len(boundary) > 70:
+@@ -130,0 +133 @@
++    marker = b'--' + boundary.encode('ascii')
+@@ -132 +135,16 @@
+-    for part in msg.iter_parts():
++    offset = 0
++    while raw.startswith(marker, offset):
++        offset += len(marker)
++        if raw.startswith(b'--', offset):
++            break
++        if not raw.startswith(b'\r\n', offset):
++            raise ValueError('Malformed multipart separator')
++        offset += 2
++        end = raw.find(b'\r\n\r\n', offset, offset + 16384)
++        if end < 0:
++            raise ValueError('Missing multipart headers')
++        part = parser.parsebytes(raw[offset:end+4])
++        start = end + 4
++        end = raw.find(b'\r\n' + marker, start)
++        if end < 0:
++            raise ValueError('Incomplete multipart upload')
+@@ -135 +153,2 @@
+-            parts[name] = (part.get_payload(decode=True) or b'', part.get_filename(), part.get_content_type())
++            parts[name] = (raw[start:end], part.get_filename(), part.get_content_type())
++        offset = end + 2
+@@ -250,3 +269 @@
+-                samples, rate, frames = wav_data(parts['file'][0])
+-                duration = frames / rate
+-                if requested_format != 'srt' or duration <= CHUNK_SECONDS:
++                if requested_format != 'srt':
+@@ -254,0 +272,4 @@
++                del raw
++                samples, rate, frames = wav_data(parts['file'][0])
++                parts['file'] = (b'', 'audio.wav', 'audio/wav')
++                duration = frames / rate

@@ -1,0 +1,105 @@
+--- a/Collect-KumaHealth.ps1
++++ b/Collect-KumaHealth.ps1
+@@ -59,12 +59,13 @@
+ $containers = @{}
+ try {
+-    $names = @(docker ps -a --format '{{.Names}}' 2>&1)
+-    if ($LASTEXITCODE -ne 0) { throw 'Cannot list Docker containers' }
++    for ($attempt = 1; $attempt -le 3; $attempt++) {
++        $ids = @(docker ps -aq --no-trunc 2>&1)
++        if ($LASTEXITCODE -ne 0 -or !$ids.Count) { throw 'Cannot list Docker containers' }
++        $inspected = @(docker inspect --type container @ids 2>&1)
++        if ($LASTEXITCODE -eq 0) { break }
++        if ($attempt -eq 3 -or !($inspected -match 'No such (object|container)')) { throw 'Docker inspect failed' }
++    }
+     $dockerInfo = $true
+-    if ($names.Count -gt 0) {
+-        $inspected = @(docker inspect @names 2>&1)
+-        if ($LASTEXITCODE -ne 0) { throw 'Docker inspect failed' }
+-        $details = ($inspected -join "`n") | ConvertFrom-Json
+-        foreach ($c in @($details)) { $containers[$c.Name.TrimStart('/')] = $c }
+-    }
++    $details = ($inspected -join "`n") | ConvertFrom-Json
++    foreach ($c in @($details)) { $containers[$c.Name.TrimStart('/')] = $c }
+ } catch { $dockerError = $_.Exception.Message }
+@@ -618,4 +619,23 @@
+                                     }
+                                     if ($wudKuma91ContainerName -notin $approvedContainers) {
++                                        $links = @($c.NetworkSettings.Networks.PSObject.Properties.Name)
++                                        if ($network -in $links) {
++                                            # The guard also permits these Compose-owned attachments by identity.
++                                            $project = switch -CaseSensitive ($wudKuma91ContainerName) {
++                                                'dashboarr-backend' { 'dashboarr' }
++                                                'local-pocketrisu' { 'pocketrisu' }
++                                                default { $null }
++                                            }
++                                            $service = if ($project -eq 'dashboarr') { 'dashboarr-backend' } else { $project }
++                                            if (!$project -or $hvProject -cne $project -or
++                                                $hvLabels.'com.docker.compose.service' -cne $service -or
++                                                $hvLabels.'com.docker.compose.project.config_files' -ine "D:\Docker\Compose\$project\compose.yaml") {
++                                                $missing += "$wudKuma91ContainerName (unexpected shared network member)"
++                                            }
++                                        }
++                                        if ('awac-ollama-private' -in $links -or 'awac-whisper-private' -in $links -or
++                                            $c.HostConfig.NetworkMode -eq 'host' -or $c.HostConfig.Privileged) {
++                                            $missing += "$wudKuma91ContainerName (isolation drift)"
++                                        }
+                                         continue
+                                     }
+@@ -650,5 +670,5 @@
+                                 }
+                                 else {
+-                                    $msg = "Missing $network on: $($missing -join ', '); task=$($task.State)"
++                                    $msg = "Network guard issues on $network — $($missing -join ', '); task=$($task.State)"
+                                 }
+                             }
+--- a/boot_gate_resilient.py
++++ b/boot_gate_resilient.py
+@@ -53,5 +53,5 @@
+             actual=digest(row['path'])
+             label=('Original verified' if actual==MONITOR_ROW['candidate'] else
+-                   'Reviewed verified' if actual in (REVIEWED, 'D9430C6F1AC052304AE8F1D430758CFB75712885311278EAE866B6A821A528BA', '3155435DE421EDC7C12FE0D1DEB6BBBA7DAA5D0E1AF71ED292003647741D36BC', '51D004F333666FE2C503F977C0E095D1B6533DAC2DE6B244A5695890E8C87410', '422A7B741E5B55279F79C5662E5498CFE33B3E21A4C786FBC93BA6931148CFBF', '4722B68E7AA1E4AF3BE272CD96B4A55E55FF5765B849C17E79447AB592C3233F', '4E7C3E32FE0D05A609FFCFE1B349215130F3D74FEAF811630144D012D42D40A9', '7CC7DB2D868F3EBE9958DC42EEC84B880D6E4812B8497CB789E1CEA31431A8F1', 'CACF00A1EC227C062A97D3ADBF1F737DE3ED22931DAB8C52BCCD2997C7FB2E46') else 'Unreviewed drift')
++                   'Reviewed verified' if actual in (REVIEWED, '0239946F93B52AD2724B491884B0F4B1B2128D0DE3FFBF19010D5264EC8D4DB2', 'D9430C6F1AC052304AE8F1D430758CFB75712885311278EAE866B6A821A528BA', '3155435DE421EDC7C12FE0D1DEB6BBBA7DAA5D0E1AF71ED292003647741D36BC', '51D004F333666FE2C503F977C0E095D1B6533DAC2DE6B244A5695890E8C87410', '422A7B741E5B55279F79C5662E5498CFE33B3E21A4C786FBC93BA6931148CFBF', '4722B68E7AA1E4AF3BE272CD96B4A55E55FF5765B849C17E79447AB592C3233F', '4E7C3E32FE0D05A609FFCFE1B349215130F3D74FEAF811630144D012D42D40A9', '7CC7DB2D868F3EBE9958DC42EEC84B880D6E4812B8497CB789E1CEA31431A8F1', 'CACF00A1EC227C062A97D3ADBF1F737DE3ED22931DAB8C52BCCD2997C7FB2E46') else 'Unreviewed drift')
+         except FileNotFoundError:
+             label,actual='Missing',None
+@@ -137,17 +137,17 @@
+     def container_inventory(self):
+         # An auto-removed container can disappear between the list and inspect.
+-        # Retry the complete snapshot once, never accept Docker's partial output.
+-        for attempt in range(2):
+-            ids = self.docker('ps', '-aq').splitlines()
++        # Retry only vanished IDs with a fresh snapshot, never accept Docker's partial output.
++        for attempt in range(4):
++            ids = self.docker('ps', '-aq', '--no-trunc').splitlines()
+             if not ids:
+                 raise RuntimeError('No Docker containers')
+             try:
+-                return json.loads(self.docker('inspect', *ids))
++                return json.loads(self.docker('inspect', '--type', 'container', *ids))
+             except DockerReadUnavailable as error:
+                 cause = error.__cause__
+-                if attempt or not isinstance(cause, subprocess.CalledProcessError) or cause.returncode != 1:
++                if attempt == 3 or not isinstance(cause, subprocess.CalledProcessError) or cause.returncode != 1:
+                     raise
+                 lines = (cause.stderr or '').strip().splitlines()
+-                missing = [re.fullmatch(r'error: no such (?:object|container): ([0-9a-f]{12,64})',
++                missing = [re.fullmatch(r'(?:error(?: response from daemon)?: )?no such (?:object|container): ([0-9a-f]{64})',
+                                         line.strip(), re.IGNORECASE) for line in lines]
+                 if not missing or not all(match and match[1] in ids for match in missing):
+--- a/runtime_recovery_r9.py
++++ b/runtime_recovery_r9.py
+@@ -26,5 +26,5 @@
+     s=json.loads(result[0][0])
+     mode=s['mode']
+-    if s['target'] is not None or mode not in ('normal','training'):
++    if s['target'] is not None or mode not in ('normal','maintenance','training'):
+         raise RecoveryBlocked('Mode transition or unsupported mode')
+     if rows(p,'SELECT 1 FROM lease_intent LIMIT 1'):
+@@ -34,4 +34,7 @@
+         if s['snapshots']!={} or owners:
+             raise RecoveryBlocked('Not settled Normal')
++    elif mode=='maintenance':
++        if owners or not isinstance(s['snapshots'],dict) or set(s['snapshots'])!={'kuma','photo','ollama'}:
++            raise RecoveryBlocked('Not settled Maintenance')
+     else:
+         if (len(owners)!=1 or owners[0][0]!=1 or owners[0][1] not in trainers
