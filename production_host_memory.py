@@ -383,7 +383,19 @@ class Commands:
                 if not topology() or t.current()!=image:return False
                 # Read-only private API health, no inference or autoload.
                 code="import urllib.request,json;print(json.load(urllib.request.urlopen('http://awac-backend:11434/api/version',timeout=5))['version'])"
-                if not t.run('exec','awac-gateway','python','-c',code):return False
+                deadline=time.monotonic()+120
+                while True:
+                    if not interlock() or t.current()!=image:return False
+                    health=t.run('inspect','ollama','--format','{{.State.Health.Status}}')
+                    if health=='healthy':
+                        try:
+                            if t.run('exec','awac-gateway','python','-c',code):break
+                        except subprocess.CalledProcessError:
+                            pass
+                    elif health!='starting':return False
+                    if time.monotonic()>=deadline:return False
+                    time.sleep(3)
+                if not topology() or t.current()!=image:return False
                 atomic_json(self.state/'image-state.json',{'image':image});return True
             self.gate.live(self.config,allow_update=True)
             tx=UpdateTransaction(self.state/'update.db',mode,drained,t.current,t.replace,verify)
