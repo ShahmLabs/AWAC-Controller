@@ -784,14 +784,16 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
                     for attempt in range(3):
                         try:
                             if native is not None:
-                                with WudLock(timeout=15):
+                                with WudLock(timeout=60):
                                     return original_startup(timeout)
                             return original_startup(timeout)
-                        except RuntimeError as exc:
-                            if attempt==2 or not storage_active() or str(exc)!='Kuma RPC login: timeout':
+                        except (RuntimeError,ConnectionError,TimeoutError) as exc:
+                            if attempt==2 or (isinstance(exc,RuntimeError) and str(exc) not in (
+                                    'Kuma RPC login: timeout','Kuma RPC connect: timeout',
+                                    'Kuma RPC connect: connection_failed')):
                                 raise
-                            print('Retrying fenced startup after Kuma login timeout',flush=True)
-                            time.sleep(1)
+                            print('Retrying drained startup after transport failure: '+type(exc).__name__,flush=True)
+                            time.sleep(2**attempt)
                 bridge.startup=startup
                 return bridge
             except BaseException:bridge.close();raise
@@ -1245,7 +1247,7 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
                                 def verify():
                                     if reservation.active():return False
                                     mode=settled(state,trainers=config['trainers'])
-                                    if mode=='training':
+                                    if mode in ('maintenance','training'):
                                         # The existing authenticated bridge startup checks that
                                         # committed pauses still hold and never opens Training.
                                         drained={'admitting':False,'active':0,'drained':True}
@@ -1259,7 +1261,8 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
                                             return False
                                     public_open=availability.enabled() and not ingress_suspended.is_set()
                                     return b.ready and not b.r.fault and b.client.command('status')['admitting'] is public_open
-                                recovery.step(check=check,drain=lambda:b._drain(5),reauthorize=b.startup,verify=verify,transient=(DockerReadUnavailable,))
+                                recovery.step(check=check,drain=lambda:b._drain(5),reauthorize=b.startup,verify=verify,
+                                              transient=(DockerReadUnavailable,ConnectionError,TimeoutError))
                         finally:lock_context.__exit__(None,None,None)
                 except BaseException:healthy.clear();raise
                 finally:

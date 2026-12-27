@@ -1,6 +1,6 @@
 """Read-only topology and proposed cutover verification. Never executes Docker mutations."""
 import json, sys
-SHARED='local-ai-network'
+SHARED='homelab-network'
 PRIVATE='awac-ollama-private'
 BACKEND='/ollama'
 GATEWAY='/awac-gateway'
@@ -12,7 +12,9 @@ def validate(report, target=False):
     if len(names)!=len(set(names)): raise ValueError('Duplicate containers')
     by=dict(zip(names,rows))
     expected=GATEWAY if target else BACKEND
-    for name in (BACKEND,expected,'/open-webui','/photoprism','/local-nginx-proxy-manager'):
+    # Consumers may be recreated independently. Check every present endpoint below.
+    required=(BACKEND,GATEWAY) if target else (BACKEND,'/open-webui','/photoprism','/local-nginx-proxy-manager')
+    for name in required:
         if name not in by: raise ValueError('Missing '+name)
     def nets(row): return {n['name']:set(n.get('aliases') or []) for n in row['networks']}
     def published(row): return [(port,x['HostIp'],x['HostPort']) for port,bindings in (row.get('ports') or {}).items() for x in (bindings or [])]
