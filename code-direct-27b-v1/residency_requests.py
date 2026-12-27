@@ -32,7 +32,7 @@ CONTEXT_CHANGES = {'residency-context-64k': 65536, 'residency-context-128k': 131
 RESIDENCY_ACTIONS = frozenset(CONTEXT_CHANGES) | frozenset(RP_ACTIONS) | frozenset(LOAD_CONTEXTS) | {'residency-load', 'residency-unload'}
 PRESSURE_RAM_MIB = 1536
 PRESSURE_VRAM_MIB = 512
-CRITICAL_COMMIT_MIB = 4096
+PRESSURE_COMMIT_MIB = 2048
 RECOVERY_COMMIT_MIB = 16384
 CRITICAL_RAM_MIB = 512
 CRITICAL_VRAM_MIB = 256
@@ -192,10 +192,11 @@ class ResidencyRequests:
                     eligible = vram >= extra_mib + reserve
                 delay = 90
             else:
-                critical = commit < CRITICAL_COMMIT_MIB or ram < CRITICAL_RAM_MIB or vram < CRITICAL_VRAM_MIB
+                critical = ram < CRITICAL_RAM_MIB or vram < CRITICAL_VRAM_MIB
+                pressure = commit < PRESSURE_COMMIT_MIB or ram < PRESSURE_RAM_MIB or vram < PRESSURE_VRAM_MIB
                 eligible = (self.state == 'loaded' and large_alive and verified_vram
                             and self.context in LOAD_CONTEXTS.values()
-                            and (critical or (not large_busy and (ram < PRESSURE_RAM_MIB or vram < PRESSURE_VRAM_MIB))))
+                            and (critical or (pressure and not large_busy)))
                 delay = 0 if critical else 20
             if not eligible or self.pressure_sample_at is None or now - self.pressure_sample_at > 25:
                 self.pressure_since = None
