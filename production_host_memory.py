@@ -369,7 +369,7 @@ class Commands:
         if (action=='update' and set(request)!={'action','image'}) or (action=='update-rollback' and set(request)!={'action'}): raise ValueError('Invalid update request')
         from wud_baseline import accepted
         if accepted(self.state):raise RuntimeError('Use coordinated WUD update route after baseline transition')
-        with self.host.lock,WudLock():
+        with self.host.lock,WudLock(timeout=15):
             b=self.host.bridge
             if not b.ready or b.r.fault: raise RuntimeError('Controller reconciliation required')
             def mode():
@@ -1056,7 +1056,7 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
                     else:
                         result=commands.dispatch(sid,r)
                 except Exception as exc:
-                    if action in ('acquire','release','normal','maintenance'):
+                    if action in ('acquire','release','normal','maintenance','update','update-rollback'):
                         import traceback
                         print('AWAC mode command failed: '+action+' '+type(exc).__name__,flush=True)
                         for frame in traceback.extract_tb(exc.__traceback__):
