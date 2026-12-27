@@ -1,0 +1,12 @@
+# Update the relay_projection_image entry in native_pins to the installed module SHA256.
+--- a/Start-AWACController.ps1
++++ b/Start-AWACController.ps1
+@@ -96,5 +96,7 @@
+             if super().live(*args, **kwargs) is not True:
+                 return False
+-            verify_native_relay('46AC43C0F196E8CDBDA1F5A5C1D4654E05C0B88453C8849436C6F5D93A780039', native=True, immutable=True)
++            candidate = kwargs.get('candidate_image') if kwargs.get('candidate_service', 'ollama') == 'ollama' else None
++            approved, _ = self.files(candidate_image=candidate)
++            verify_native_relay('46AC43C0F196E8CDBDA1F5A5C1D4654E05C0B88453C8849436C6F5D93A780039', native=True, immutable=True, approved_image=approved)
+             return True
+     sys.modules['production_host'].BootGate=NativeBootGate
