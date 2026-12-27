@@ -399,14 +399,14 @@ class NativeResidencyRuntime:
                         return requests.rp_event('vram' if current['profile'] == 'rp' else
                                                  'RP released to restore 2 GiB VRAM headroom')
                     return None
-                ram, vram = self.pressure_probe()
+                ram, vram, commit = self.pressure_probe(include_commit=True)
                 large_alive = (current is not None and current['profile'] == 'large'
                                and self.journal.large_requested()
                                and not crashed_backends(current, self.endpoints, self.runners, True))
                 backend = 'rtx-27b' if large_alive else 'rtx-4b'
                 proof = current['placements'].get(backend) if current is not None else None
                 resident_vram = self.runners[backend].resident_vram(proof) if proof is not None else None
-                return requests.observe_pressure(ram, vram, large_alive=large_alive, now=now,
+                return requests.observe_pressure(ram, vram, commit=commit, large_alive=large_alive, now=now,
                                                  large_busy=large_alive and self.endpoints.large_busy(now),
                                                  resident_vram=resident_vram, reserve=self.journal.vram_reserve_mib)
 

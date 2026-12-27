@@ -32,6 +32,8 @@ CONTEXT_CHANGES = {'residency-context-64k': 65536, 'residency-context-128k': 131
 RESIDENCY_ACTIONS = frozenset(CONTEXT_CHANGES) | frozenset(RP_ACTIONS) | frozenset(LOAD_CONTEXTS) | {'residency-load', 'residency-unload'}
 PRESSURE_RAM_MIB = 1536
 PRESSURE_VRAM_MIB = 512
+CRITICAL_COMMIT_MIB = 4096
+RECOVERY_COMMIT_MIB = 16384
 CRITICAL_RAM_MIB = 512
 CRITICAL_VRAM_MIB = 256
 PRESSURE_RECOVERY_RAM_MIB = 4608
@@ -170,7 +172,7 @@ class ResidencyRequests:
         with self.lock:
             return not self.closed and (self.state == 'loaded' or self.pressure_held)
 
-    def observe_pressure(self, ram, vram, *, large_alive, now, resident_vram, reserve, large_busy=False):
+    def observe_pressure(self, ram, vram, *, commit, large_alive, now, resident_vram, reserve, large_busy=False):
         """Use consecutive samples and the same queue as manual residency changes."""
         with self.lock:
             if self.closed or self.allowed() is not True:
@@ -183,18 +185,18 @@ class ResidencyRequests:
             if held:
                 context = self.pressure_context
                 eligible = False
-                if self.state == 'unloaded' and verified_vram and ram >= PRESSURE_RECOVERY_RAM_MIB:
+                if (self.state == 'unloaded' and verified_vram and ram >= PRESSURE_RECOVERY_RAM_MIB
+                        and commit >= RECOVERY_COMMIT_MIB):
                     extra_bytes = max(0, self.pressure_vram - resident_vram)
                     extra_mib = (extra_bytes + 1024**2 - 1) // 1024**2
                     eligible = vram >= extra_mib + reserve
                 delay = 90
             else:
-                critical = ram < CRITICAL_RAM_MIB or vram < CRITICAL_VRAM_MIB
+                critical = commit < CRITICAL_COMMIT_MIB or ram < CRITICAL_RAM_MIB or vram < CRITICAL_VRAM_MIB
                 eligible = (self.state == 'loaded' and large_alive and verified_vram
                             and self.context in LOAD_CONTEXTS.values()
-                            and (not large_busy or critical)
-                            and (ram < PRESSURE_RAM_MIB or vram < PRESSURE_VRAM_MIB))
-                delay = 300
+                            and (critical or (not large_busy and (ram < PRESSURE_RAM_MIB or vram < PRESSURE_VRAM_MIB))))
+                delay = 0 if critical else 20
             if not eligible or self.pressure_sample_at is None or now - self.pressure_sample_at > 25:
                 self.pressure_since = None
             self.pressure_sample_at = now
@@ -202,7 +204,6 @@ class ResidencyRequests:
                 return None
             if self.pressure_since is None:
                 self.pressure_since = now
-                return None
             if now - self.pressure_since < delay:
                 return None
             self.pressure_since = None
@@ -218,7 +219,7 @@ class ResidencyRequests:
             self.pressure_held = True
             self.pressure_context = self.context
             self.pressure_vram = resident_vram
-            log.warning('AWAC unloading 27B for memory pressure: RAM=%s MiB, VRAM=%s MiB', ram, vram)
+            log.warning('AWAC unloading 27B for memory pressure: RAM=%s MiB, VRAM=%s MiB, commit free=%s MiB', ram, vram, commit)
             return self._queue_locked(False, None)
 
     def watch(self, failed, recover):

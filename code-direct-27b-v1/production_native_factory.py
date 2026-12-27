@@ -204,15 +204,17 @@ def make_native_factory(approval_sha256):
                 available = memory.available_physical // (1024 * 1024)
                 if not 0 <= available <= total or total <= 0:
                     raise RuntimeError('Invalid Windows physical memory status')
-                return total, available
+                return total, available, memory.available_pagefile // (1024 * 1024)
 
-            total_ram_mib, _ = physical_memory()
+            total_ram_mib, _, _ = physical_memory()
 
             def free_ram():
                 return physical_memory()[1]
 
-            def pressure_probe():
-                return free_ram(), gpu_memory()[0]
+            def pressure_probe(*, include_commit=False):
+                _, ram, commit = physical_memory()
+                vram = gpu_memory()[0]
+                return (ram, vram, commit) if include_commit else (ram, vram)
 
             def free_vram(*, roleplay=False):
                 if free_ram() < RP_POLICY['critical']:
