@@ -1,24 +1,34 @@
-# Refresh both native_pins in Start-AWACController.ps1 after applying this patch.
+# Apply to the installed 256-token profile. Refresh the three matching native_pins in Start-AWACController.ps1.
 --- a/state/native-residency/code-direct-27b-v1/residency_runtime.py
 +++ b/state/native-residency/code-direct-27b-v1/residency_runtime.py
-@@ -227,5 +227,5 @@
+@@ -226,7 +226,7 @@
+         self.settings['rtx-27b']['context'] = context
          self.journal.large_context = context
          self.runners['rtx-4b-small'].large_context = context
--        self.settings['rtx-27b']['microbatch'] = 64
-+        self.settings['rtx-27b']['microbatch'] = 256 if context == 131072 else 64
+-        self.settings['rtx-27b']['microbatch'] = 256 if context == 131072 else 64
++        self.settings['rtx-27b']['microbatch'] = 64
          self.settings['rtx-27b']['mtp'] = context == 131072
          self.endpoints.large_context = context
+         return context
 --- a/state/native-residency/code-direct-27b-v1/runner_profile.py
 +++ b/state/native-residency/code-direct-27b-v1/runner_profile.py
-@@ -66,9 +66,9 @@
+@@ -65,7 +65,7 @@
+             or (load_mode == 'dio' and backend == 'rtx-4b-rp')):
          raise ValueError('Unapproved native load mode')
      production_mtp = (mtp and backend == 'rtx-27b' and context == 131072 and kv == 'q4_0'
--                      and load_mode == 'dio' and microbatch == 64 and strict_weights and warmup)
-+                      and load_mode == 'dio' and microbatch == 256 and strict_weights and warmup)
+-                      and load_mode == 'dio' and microbatch == 256 and strict_weights and warmup)
++                      and load_mode == 'dio' and microbatch == 64 and strict_weights and warmup)
      if not rp and (load_mode == 'none' or not warmup or mtp) and not production_mtp and (
              backend != 'rtx-27b' or context != 8192 or strict_weights or load_mode == 'dio'):
          raise ValueError('Requested runner flags do not match an approved screening or 128K MTP profile')
--    if type(microbatch) is not int or (not rp and microbatch != (64 if backend == 'rtx-4b-small' else 512) and (backend != 'rtx-27b' or microbatch not in (64, 128))):
-+    if type(microbatch) is not int or (not rp and not production_mtp and microbatch != (64 if backend == 'rtx-4b-small' else 512) and (backend != 'rtx-27b' or microbatch not in (64, 128))):
-         raise ValueError('Unapproved native microbatch size')
-     if strict_weights and backend not in ('rtx-27b', 'rtx-rp'):
+--- a/state/native-residency/code-direct-27b-v1/native_runner.py
++++ b/state/native-residency/code-direct-27b-v1/native_runner.py
+@@ -141,6 +141,8 @@
+                                        str(Path(os.environ['SystemRoot']) / 'System32'))),
+                    GGML_BACKEND_PATH=str(self.dll),
+                    CUDA_VISIBLE_DEVICES='-1' if uses_intel(backend, self.large_context) else '0')
++        if backend == 'rtx-27b' and production_mtp:
++            env['GGML_CUDA_DISABLE_GRAPHS'] = '1'
+         if backend in ('rtx-4b', 'rtx-27b', 'rtx-rp'):
+             cache = self.state_dir / ('cuda-cache-' + backend[4:] + ('-mtp' if production_mtp else ''))
+             cache.mkdir(exist_ok=True)
