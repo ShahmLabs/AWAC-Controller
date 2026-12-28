@@ -11,7 +11,7 @@ import time
 from types import SimpleNamespace
 import unittest
 
-source = Path(__file__).resolve().parents[1].joinpath('production_host_memory.py')
+source = Path(__file__).resolve().parents[1].joinpath('host', 'production_host_memory.py')
 tree = ast.parse(source.read_bytes())
 tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in {
     'known_desktop_gpu_rows', 'desktop_gpu_activity', 'training_idle_with_progress'}]

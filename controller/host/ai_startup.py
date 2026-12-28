@@ -28,7 +28,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-root = Path(r"C:\Program Files\HomeLab\AWAC\Controller")
+root = Path(os.environ.get("AWAC_CONTROLLER_ROOT", r"C:\Program Files\HomeLab\AWAC\Controller"))
 state = root / "state"
 sys.path[:0] = [str(root), str(state / "whispersubs-monitor-v15")]
 import KumaSync as kuma

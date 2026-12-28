@@ -1,6 +1,6 @@
 import unittest
 
-from topology_gate import BACKEND, GATEWAY, PRIVATE, SHARED, validate
+from network.topology_gate import BACKEND, GATEWAY, PRIVATE, SHARED, validate
 
 
 def endpoint(name, network, aliases=()):
