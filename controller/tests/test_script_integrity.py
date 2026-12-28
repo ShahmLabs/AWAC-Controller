@@ -1,0 +1,50 @@
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+root = Path(__file__).resolve().parents[2]
+deployed = root / 'deployed/AWAC/Controller'
+paths = [deployed / folder for folder in ('state', 'control', 'runtime')]
+paths.append(root / 'controller/network')
+with patch.object(sys, 'path', list(map(str, paths)) + sys.path):
+    import boot_gate_resilient as gate
+
+
+class ScriptIntegrityTests(unittest.TestCase):
+    def setUp(self):
+        self.runner = Mock()
+        self.gate = gate.BootGate('.', self.runner)
+        self.row = dict(name=gate.NETWORK_SCRIPT.name, path=str(gate.NETWORK_SCRIPT), candidate='original')
+        plan = dict(docker_stage='.', worker_files=[], docker_files=[self.row])
+        self.gate.plan = lambda: (plan, dict(runtime={}, keyHash='ok'))
+
+    def check(self, value):
+        def digest(path):
+            if Path(path) != Path(self.row['path']):
+                return 'ok'
+            if isinstance(value, OSError):
+                raise value
+            return value
+
+        with patch.object(gate, 'digest', digest), patch('builtins.print'):
+            self.gate.files()
+
+    def test_warn_once_per_change_and_recover(self):
+        self.check(gate.REVIEWED_NETWORK)
+        self.runner.assert_not_called()
+        self.check('unknown')
+        self.check('unknown')
+        self.runner.assert_called_once()
+        self.assertIn('WARNING', self.runner.call_args.args[0])
+        self.runner.side_effect = OSError()
+        self.check(FileNotFoundError())
+        self.check(PermissionError())
+        self.check('original')
+        self.assertEqual(self.runner.call_count, 3)
+        self.assertFalse(self.gate.script_warnings)
+
+    def test_policy_still_required(self):
+        self.row.update(name='update-policy.json', path='update-policy.json')
+        with self.assertRaisesRegex(RuntimeError, 'Docker source drift'):
+            self.check('changed')
