@@ -40,7 +40,20 @@ def main():
     from win_pipe import client
     from monitoring_production import read_protected
     from maintenance_exclusion import MutationGate
-    s=client('AWAC-Production',{'action':'status'});t=client('AWAC-Telemetry',{'action':'telemetry'})
+    try:
+        s=client('AWAC-Production',{'action':'status'})
+    except OSError as exc:
+        if getattr(exc,'winerror',None)!=231: raise
+        # Model transitions can keep the command pipe occupied. Only verify an unchanged open gate.
+        progress=client('AWAC-Telemetry',{'action':'residency-progress'})
+        t=client('AWAC-Telemetry',{'action':'telemetry'})
+        if not (progress.get('ok') and progress['result'].get('state') in ('loading','unloading','recovering')
+                and t.get('ok') and t['result'].get('Transition')=='Committed normal'
+                and t['result'].get('Controller health')=='Ready flag set'
+                and str(t['result'].get('WhisperSubs','')).startswith('Open | ')):
+            raise
+        return set_desired(False,verify_only=True)
+    t=client('AWAC-Telemetry',{'action':'telemetry'})
     req(s.get('ok') and t.get('ok'),'Telemetry rejected');s=s['result'];t=t['result']
     # Only authoritative stable state or an explicit training transition with verified closed gate.
     closed=t.get('WhisperSubs')=='Closed | 0 ticket(s)'
@@ -56,7 +69,7 @@ def main():
     else: raise RuntimeError('Uncertain workload state; existing maintenance retained')
     set_desired(desired,provision='--provision' in sys.argv)
 
-def set_desired(desired,provision=False):
+def set_desired(desired,provision=False,verify_only=False):
     from monitoring_production import read_protected
     from maintenance_exclusion import MutationGate
     req(type(desired) is bool,'Invalid maintenance state')
@@ -79,6 +92,7 @@ def set_desired(desired,provision=False):
             # Avoid six logins on every idle poll. Mutations still verify scope and read back via Kuma.
             if row['active']==desired:
                 return report(row['id'])
+        req(not verify_only,'AWAC busy; maintenance mismatch retained for the next stable check')
         auth=read_protected(STATE/'credentials.dpapi')['kuma']
         if not rows:
             req(provision,'Dedicated maintenance not provisioned')
