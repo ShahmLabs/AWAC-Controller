@@ -26,7 +26,7 @@ from initial_activation import initialize,atomic_json
 from production_runtime import compose
 from runtime_host import InstanceLock
 from runtime_service import Runtime,Outbox
-from coordination import MediaAdmission
+from coordination import MediaAdmission,MediaListener
 from win_pipe import Pipe,API
 from renewal import Client
 from whisper_admission import keyfile
@@ -540,13 +540,13 @@ class Telemetry:
         except Exception:pass
         return result
 
-def progress_pulse(state):
+def progress_pulse(state,media_ok=True):
     # Diagnostics only. A failed heartbeat must not alter admission or authorization.
     # The launcher supplies a unique file under protected state for this invocation.
     try:
         name=os.environ.get('AWAC_R11_PROGRESS','')
         if not name.startswith('r11-progress-') or not name.endswith('.pulse') or len(name)!=51 or any(c not in '0123456789abcdef' for c in name[13:-6]):return
-        with (Path(state)/name).open('ab') as f:f.write(b'.')
+        with (Path(state)/name).open('ab') as f:f.write(b'.' if media_ok else b'M')
     except OSError:pass
 
 
@@ -592,6 +592,7 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
     root=Path(root);state=root/'state'; lock=InstanceLock(state/'boot.lock'); runtime=None;pipes=[];telemetry=None;native=None
     benchmark=None
     progress_pulse(state)
+    media_listener=None
     stopping=threading.Event();watch_thread=None;loader_thread=None
     try:
         reservation=Journal(state/'wud-reservations.db')
@@ -675,6 +676,7 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
             bridge=factory()
             try:
                 initialize(state,boundaries,lambda:gate.live(config,allow_update=True),gate.pristine)
+                media_listener.ensure()
                 policy=bridge.r.policy
                 def native_policy():
                     return (healthy.is_set() and availability.enabled() and not gate.pending_update()
@@ -805,10 +807,16 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
                 return True
             return service_api.submit(seq,payload)
         def producer_ready(): return not storage_owned and not acceptance.receipt.exists() and admission_ready()
+        # Initial activation must finish before serving even an existing ticket.
+        # During model startup the worker pipe accepts releases only.
+        media_online=threading.Event()
+        def media_ready():
+            return media_online.is_set() and not stopping.is_set() and producer_ready()
+        media_admission=MediaAdmission(state/'controller.db',boundaries,config['operators'],admission_lock,
+                                       media_ready,reservation.active,availability.enabled)
+        media_listener=MediaListener(lambda:Pipe('AWAC-Workers',config['operators'],media_admission.dispatch))
         runtime=Runtime(state/'controller.lock',build,config['operators'],HealthFencedBoundary(whisper,reservation,admission_lock,producer_ready),key,('127.0.0.1',11436),Outbox(state/'controller.db',submit_event))
         commands=Commands(runtime.host,gate,state,config,Client(('127.0.0.1',11435),keyfile(state/'gateway.key')),reservation)
-        media_admission=MediaAdmission(state/'controller.db',boundaries,config['operators'],admission_lock,
-                                       producer_ready,reservation.active,availability.enabled)
         telemetry=Telemetry(state,runtime,config['operators'],healthy,gate)
         telemetry.recovery=recovery
         telemetry.availability=availability
@@ -1124,8 +1132,9 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
         if benchmark is not None:
             benchmark_pipe=Pipe('AWAC-Benchmark-Status',['S-1-5-18'],benchmark_readback)
             pipes.append(benchmark_pipe);benchmark_pipe.start()
-        for name,fn in [('AWAC-Production',command),('AWAC-Workers',media_admission.dispatch),('AWAC-Telemetry',telemetry.dispatch)]:
+        for name,fn in [('AWAC-Production',command),('AWAC-Telemetry',telemetry.dispatch)]:
             p=Pipe(name,config['operators'],fn);pipes.append(p);p.start()
+        media_online.set()
         # This worker only requests the pre-existing guard. Host and WUD locks
         # serialize it with AI/mode/update changes. Native mode uses its own queue.
         def loader_loop():
@@ -1196,8 +1205,9 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
         watch_thread=threading.Thread(target=watchdog_loop,daemon=True);watch_thread.start()
         while True:
             watchdog.pulse()
+            media_ok=media_listener.ensure()
             if time.monotonic()-last_pulse>=10:
-                progress_pulse(state);last_pulse=time.monotonic()
+                progress_pulse(state,media_ok);last_pulse=time.monotonic()
             time.sleep(2)
             if any(p.failure or not p.thread.is_alive() for p in pipes):raise RuntimeError('Pipe listener failure')
             if not runtime.listener.is_alive():raise RuntimeError('Admission listener failure')
@@ -1267,6 +1277,7 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
         if loader_thread is not None:loader_thread.join(.2)
         if watch_thread is not None:watch_thread.join(.2)
         if telemetry is not None:telemetry.close()
+        if media_listener is not None:pipes.append(media_listener)
         for p in reversed(pipes):
             try:p.close()
             except TimeoutError:os._exit(1)
