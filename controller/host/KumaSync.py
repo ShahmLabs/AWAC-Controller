@@ -16,7 +16,7 @@ def rpc(auth,event,args):
     return json.loads(run(D+['exec','-i','local-uptime-kuma','node','-e',(HERE/'KumaRPC.js').read_text()],input=json.dumps({'auth':auth,'event':event,'args':args})))
 def planned_hold(state, telemetry):
     if not (state.get('ready') is True and state.get('fault') is False and
-            state.get('mode') == 'normal' and state.get('target') is None and
+            state.get('mode') == 'normal' and 'target' in state and state['target'] is None and
             telemetry.get('WhisperSubs') == 'Closed | 0 ticket(s)'):
         return False
     pause = STATE / 'gaming-whispersubs-pause.json'
@@ -25,12 +25,14 @@ def planned_hold(state, telemetry):
     receipt = json.loads(pause.read_bytes())
     if receipt.get('monitors') != [110, 111]:
         return False
-    worker = run(D + ['inspect', '-f', '{{.Id}} {{.State.Status}}', 'local-whispersubs-gpu-worker']).split()
-    if worker != [receipt.get('worker'), 'exited']:
+    worker = run(D + ['inspect', '-f', '{{.Id}} {{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}', 'local-whispersubs-gpu-worker']).split()
+    if worker != [receipt.get('worker'), 'exited', '0', 'false']:
         return False
-    return sql('SELECT id,active FROM monitor WHERE id IN (110,111) ORDER BY id') == [
+    return sql("""SELECT id,active FROM monitor WHERE type='http' AND
+        ((id=110 AND name='WhisperSubs | GPU Worker Health') OR
+         (id=111 AND name='WhisperSubs | Chunk Proxy Health')) ORDER BY id""") == [
         {'id': 110, 'active': 0}, {'id': 111, 'active': 0}
-    ] and sql('SELECT active FROM maintenance WHERE id=5') == [{'active': 0}]
+    ] and sql("SELECT active FROM maintenance WHERE id=5 AND title='AWAC - WhisperSubs exclusive GPU maintenance' AND strategy='manual'") == [{'active': 0}]
 
 
 def main():
