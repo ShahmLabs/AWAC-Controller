@@ -609,11 +609,32 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
             from wud_restart_recovery import serve_recovery
             serve_recovery(state,gate,config,Client(('127.0.0.1',11435),keyfile(state/'gateway.key')),reservation,Pipe)
             raise RuntimeError('Recovery completed; restart controller through scheduler')
-        # Bounded read-only startup retry; all critical checks still run.
-        gate.startup_live(config,fenced=reservation.active)
+        # A worker waits two minutes to release. Docker recovery can take 25 minutes.
+        # Reuse the authenticated pipe for releases only on an initialized restart.
+        admission_lock=threading.RLock()
+        media_online=threading.Event()
+        boundaries={}
+        def media_ready():
+            return media_online.is_set() and not stopping.is_set() and producer_ready()
+        def worker_pipe():
+            policy=MediaAdmission(state/'controller.db',boundaries,config['operators'],admission_lock,
+                                  media_ready,reservation.active,lambda:availability.enabled())
+            return Pipe('AWAC-Workers',config['operators'],policy.dispatch)
+        media_listener=MediaListener(worker_pipe)
+        if MediaAdmission.pending_releases(state):
+            gate.files()
+            if reservation.active() or (state/'backend-rollback-requested.json').exists():
+                raise RuntimeError('Startup recovery fenced')
+            boundaries.update({n:Boundary(state/(n+'.db')) for n in ('photoprism','hevc')})
+            media_listener.ensure()
+        def startup_progress():
+            progress_pulse(state,not boundaries or media_listener.ensure())
+        # The release path does not replace any live startup check.
+        gate.startup_live(config,fenced=reservation.active,progress=startup_progress)
         if gate.pending_update() and gate.mode()!='maintenance':raise RuntimeError('Update recovery mode mismatch')
         factory,whisper,key,service_api=compose(state,config,state/'gateway.key',state/'whisper.key',verified=True)
-        boundaries={n:Boundary(state/(n+'.db')) for n in ('photoprism','hevc','whisper')}
+        for n in ('photoprism','hevc','whisper'):
+            if n not in boundaries:boundaries[n]=Boundary(state/(n+'.db'))
         media=Path(r'D:\Docker\Automation\Media-HEVC-Worker')
         acceptance=StorageAcceptance(state,[media/'maintenance-drain.request.json',media/'coordinator-stop.request'],
                                      '1FF5A1474F6537ED5603AE02279B88398DAB37F64C713FCAD2DC535665430945')
@@ -645,7 +666,6 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
         ingress_suspended=threading.Event()
         recovery=Recovery(healthy,log=lambda message:print(message,flush=True))
         recovery.memory_wait=False
-        admission_lock=threading.RLock()
         def ai_check():
             if reservation.active() or gate.pending_update() or (state/'backend-rollback-requested.json').exists():raise RuntimeError('AI switch conflicts with transaction')
             if json.loads((state/'backend-transaction.json').read_text(encoding='utf-8-sig'))['phase']!='Deployed':raise RuntimeError('Backend not deployed')
@@ -668,7 +688,7 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
         ai_tasks=ProductionTasks(MAINTENANCE_TASKS)
         loader=Loader(log=lambda message:print(message,flush=True))
         availability=Availability(state,atomic_json,boundaries['photoprism'],ai_tasks,KumaTransport(state/'credentials.dpapi').scoped(config['kuma_record']),PrivateOllama(ai_drained),config['allowed_models'],ai_check,admission_lock)
-        # Validate persisted AI state before starting any listeners. Off or
+        # Validate persisted AI state before admitting any work. Off or
         # incomplete states never authorize inference, including after reboot.
         if not availability.enabled():ai_check()
         def build():
@@ -807,14 +827,6 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
                 return True
             return service_api.submit(seq,payload)
         def producer_ready(): return not storage_owned and not acceptance.receipt.exists() and admission_ready()
-        # Initial activation must finish before serving even an existing ticket.
-        # During model startup the worker pipe accepts releases only.
-        media_online=threading.Event()
-        def media_ready():
-            return media_online.is_set() and not stopping.is_set() and producer_ready()
-        media_admission=MediaAdmission(state/'controller.db',boundaries,config['operators'],admission_lock,
-                                       media_ready,reservation.active,availability.enabled)
-        media_listener=MediaListener(lambda:Pipe('AWAC-Workers',config['operators'],media_admission.dispatch))
         runtime=Runtime(state/'controller.lock',build,config['operators'],HealthFencedBoundary(whisper,reservation,admission_lock,producer_ready),key,('127.0.0.1',11436),Outbox(state/'controller.db',submit_event))
         commands=Commands(runtime.host,gate,state,config,Client(('127.0.0.1',11435),keyfile(state/'gateway.key')),reservation)
         telemetry=Telemetry(state,runtime,config['operators'],healthy,gate)

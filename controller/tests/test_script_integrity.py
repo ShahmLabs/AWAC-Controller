@@ -12,6 +12,19 @@ with patch.object(sys, 'path', list(map(str, paths)) + sys.path):
 
 
 class ScriptIntegrityTests(unittest.TestCase):
+    def test_worker_recovery_only_runs_between_transport_retries(self):
+        self.gate.live = Mock(side_effect=[gate.DockerReadUnavailable(), True])
+        progress, sleep = Mock(), Mock()
+        with patch('builtins.print'):
+            self.assertTrue(self.gate.startup_live({}, sleep=sleep, progress=progress))
+        progress.assert_called_once_with()
+        sleep.assert_called_once_with(2)
+        self.gate.live = Mock(side_effect=RuntimeError('integrity failure'))
+        with self.assertRaisesRegex(RuntimeError, 'integrity failure'):
+            self.gate.startup_live({}, sleep=sleep, progress=progress)
+        progress.assert_called_once_with()
+        sleep.assert_called_once_with(2)
+
     def setUp(self):
         self.runner = Mock()
         self.gate = gate.BootGate('.', self.runner)

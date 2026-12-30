@@ -35,7 +35,7 @@ class BootGate:
             # Classify only failures of this read-only Docker transport. Do not
             # retry integrity errors or authorization errors as transport errors.
             raise DockerReadUnavailable('Docker read failed: '+str(args[0])+' ('+type(exc).__name__+')') from exc
-    def startup_live(self,config,*,fenced=lambda:False,sleep=time.sleep):
+    def startup_live(self,config,*,fenced=lambda:False,sleep=time.sleep,progress=None):
         # Startup-only retry. Nothing is admitted until all live checks pass.
         # Windows servicing can delay Docker Desktop logon well beyond five minutes.
         retry_delays = (2, 4, 8, 15, 30) + (60,) * 24
@@ -51,6 +51,7 @@ class BootGate:
             except DockerReadUnavailable:
                 if delay is None:raise
                 print('AWAC startup Docker read unavailable; retry in '+str(delay)+'s',flush=True)
+                if progress is not None:progress()
                 sleep(delay)
     def report_script(self,path,problem):
         if self.script_warnings.get(path)==problem:

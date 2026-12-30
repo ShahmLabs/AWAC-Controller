@@ -40,10 +40,10 @@ try:
         module=types.ModuleType(name);module.__file__=str(overlay)
         sys.modules[name]=module
         exec(compile(raw,str(overlay),'exec'),module.__dict__)
-    load_overlay('coordination','E73F9A7F89C2D75B012AD74FBED93FD11A06DE3FEF5FD5336C31337D2A54AA02',r'C:\Program Files\HomeLab\Maintenance\Coordinator\HlvWorkloads.py','96D51AC233263419BCBD6626FF4604E941FA56359AA0AC7BE45C9C576229355A')
+    load_overlay('coordination','E73F9A7F89C2D75B012AD74FBED93FD11A06DE3FEF5FD5336C31337D2A54AA02',r'C:\Program Files\HomeLab\Maintenance\Coordinator\HlvWorkloads.py','E8331ABFAB5AE87043A1ED57E309C12E6AADF840DD9CB5BB464CABDBE3B274AE')
     load_overlay('workload_production','BCF6DDF71C70B58B42F1AB2BE808A18E8EDCC8C0E7248870F28FF6D45C0453A5','workload_production_hlv.py','B826FF786E4A9B0E7AB48EBD850645C713C1825D8B8AA9045EDE4BD185B81693')
     load_overlay('monitoring_production','094B54D6B28FBDA99AC41CA37968D2202A19B88C3C248D5A9A6C939F0CADB80F','monitoring_ollama.py','A104A016F78CB84964F632CF9E3731387DD728A6D4B46D74A28BDA6F0ADECE34')
-    load_overlay('boot_gate','9D522B0D17C1B59871D392A0124C92CC24FC18C9D181FEA13078C58739935A2C','boot_gate_resilient.py','437BD77172D283F037E86309A7163BABD2E02B86D71D2DA925C6FAE06A7D6E3F')
+    load_overlay('boot_gate','9D522B0D17C1B59871D392A0124C92CC24FC18C9D181FEA13078C58739935A2C','boot_gate_resilient.py','502514B936EDC47E1FDA7B04E790D35BE88EE71AC6BD5B53BD3950E7EF0F0D63')
     helper=root/'state'/'runtime_recovery_r9.py'
     raw=helper.read_bytes()
     if hashlib.sha256(raw).hexdigest().upper()!='80AA488A2831639350F726732951776501729616EE8C94526D54A74474A09074':raise RuntimeError('R9 recovery helper drift')
@@ -69,19 +69,18 @@ try:
             raise RuntimeError('Native runtime module fingerprint changed: '+name)
         module=types.ModuleType(name);module.__file__=str(path);sys.modules[name]=module
         exec(compile(raw,str(path),'exec'),module.__dict__)
-    load_overlay('production_host','B9475EC184D288573ADCF0FE5E8A4C866AEF21492D312954BE7367C79B730036','production_host_hlv.py','B6995EA989BB48D9A10B7BD19A0966A37D1BA1268DD63EEAC7AAEF11DD624A57')
-    sys.modules['production_host'].STAGED_HASHES={'monitoring_ollama.py': 'A104A016F78CB84964F632CF9E3731387DD728A6D4B46D74A28BDA6F0ADECE34', 'boot_gate_resilient.py': '437BD77172D283F037E86309A7163BABD2E02B86D71D2DA925C6FAE06A7D6E3F', 'runtime_recovery_r9.py': '80AA488A2831639350F726732951776501729616EE8C94526D54A74474A09074', 'production_host_hlv.py': 'B6995EA989BB48D9A10B7BD19A0966A37D1BA1268DD63EEAC7AAEF11DD624A57', 'residency_loader_r114.py': '2060A671BAB5C44481942AE2DB5E1C62F8FF0E3F6473D7F5E7D55BE63B472868', 'ai_availability_r11.py': '9E5332CEBABFCB71944F2E7BFCFF0B716C59706476439245BE463AEA0DAD5AB1', 'stall_recovery_r11.py': '1F974591C18E600F56C058D90B60E03710BDF61DD6382A7A0DDCDE47B4B1381F'}
+    load_overlay('production_host','B9475EC184D288573ADCF0FE5E8A4C866AEF21492D312954BE7367C79B730036','production_host_hlv.py','F3155EA119E46F1174C9E6DCF13CBCA38AB64CFFF5B95C051A3F5E4C49223D16')
+    sys.modules['production_host'].STAGED_HASHES={'monitoring_ollama.py': 'A104A016F78CB84964F632CF9E3731387DD728A6D4B46D74A28BDA6F0ADECE34', 'boot_gate_resilient.py': '502514B936EDC47E1FDA7B04E790D35BE88EE71AC6BD5B53BD3950E7EF0F0D63', 'runtime_recovery_r9.py': '80AA488A2831639350F726732951776501729616EE8C94526D54A74474A09074', 'production_host_hlv.py': 'F3155EA119E46F1174C9E6DCF13CBCA38AB64CFFF5B95C051A3F5E4C49223D16', 'residency_loader_r114.py': '2060A671BAB5C44481942AE2DB5E1C62F8FF0E3F6473D7F5E7D55BE63B472868', 'ai_availability_r11.py': '9E5332CEBABFCB71944F2E7BFCFF0B716C59706476439245BE463AEA0DAD5AB1', 'stall_recovery_r11.py': '1F974591C18E600F56C058D90B60E03710BDF61DD6382A7A0DDCDE47B4B1381F'}
     sys.modules['production_host'].STAGED_HASHES.update({f'native-residency/code-direct-27b-v1/{name}.py': digest for name,digest in native_pins.items()})
-    sys.modules['production_host'].STAGED_HASHES.update({r'C:\Program Files\HomeLab\Maintenance\Coordinator\HlvWorkloads.py': '96D51AC233263419BCBD6626FF4604E941FA56359AA0AC7BE45C9C576229355A', 'workload_production_hlv.py': 'B826FF786E4A9B0E7AB48EBD850645C713C1825D8B8AA9045EDE4BD185B81693'})
+    sys.modules['production_host'].STAGED_HASHES.update({r'C:\Program Files\HomeLab\Maintenance\Coordinator\HlvWorkloads.py': 'E8331ABFAB5AE87043A1ED57E309C12E6AADF840DD9CB5BB464CABDBE3B274AE', 'workload_production_hlv.py': 'B826FF786E4A9B0E7AB48EBD850645C713C1825D8B8AA9045EDE4BD185B81693'})
     from boot_gate import BootGate
     from relay_projection_image import verify as verify_native_relay
     class NativeBootGate(BootGate):
-        def startup_live(self, config, *, fenced):
+        def startup_live(self, config, *, fenced, progress):
             import socket, time
             woke = False
             def wait(delay):
                 nonlocal woke
-                sys.modules['production_host'].progress_pulse(self.state)
                 deadline = time.monotonic() + delay
                 while not woke and time.monotonic() < deadline:
                     try:
@@ -92,7 +91,7 @@ try:
                     except OSError:
                         time.sleep(max(0, min(3, deadline - time.monotonic())))
                 time.sleep(max(0, deadline - time.monotonic()))
-            result = super().startup_live(config, fenced=fenced, sleep=wait)
+            result = super().startup_live(config, fenced=fenced, sleep=wait, progress=progress)
             print('Startup validation complete', datetime.datetime.now(datetime.timezone.utc))
             return result
         def live(self, *args, **kwargs):
