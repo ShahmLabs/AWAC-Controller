@@ -1,6 +1,6 @@
 # AWAC-Controller
 
-Windows controller for AI workload scheduling, model residency and service coordination.
+Windows controller for model residency, GPU admission and training evidence. The controller runs [HLV workload policy](https://github.com/ShahmLabs/HomeLabVisualiser/blob/main/native/coordinator/HlvWorkloads.py) in the same process to keep one journal writer. Install the matching policy under `C:\Program Files\HomeLab\Maintenance\Coordinator` before switching launchers. The launcher verifies both modules against their pinned SHA-256 values.
 
 [Network checks](controller/network) and [host startup](controller/host) are controller sources. [AWAC-Residency](https://github.com/ShahmLabs/AWAC-Residency) owns the shared activation, renewal, preflight and relay modules. Stage that package before assembling a host with renewal.py and gateway_control.py. The [deployed](deployed) directory preserves the Windows deployment separately from the development sources.
 
