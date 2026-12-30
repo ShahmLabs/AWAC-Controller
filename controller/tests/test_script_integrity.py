@@ -44,6 +44,14 @@ class ScriptIntegrityTests(unittest.TestCase):
         self.assertEqual(self.runner.call_count, 3)
         self.assertFalse(self.gate.script_warnings)
 
+    def test_monitor_review_is_exact_and_required_on_each_update(self):
+        with patch.object(gate, 'digest', side_effect=[
+                gate.REVIEWED_SHARED_COLLECTOR, '0' * 64, FileNotFoundError()]):
+            self.gate.require_monitor_review()
+            for _ in range(2):
+                with self.assertRaisesRegex(RuntimeError, 'monitoring integrity not reviewed'):
+                    self.gate.require_monitor_review()
+
     def test_policy_still_required(self):
         self.row.update(name='update-policy.json', path='update-policy.json')
         with self.assertRaisesRegex(RuntimeError, 'Docker source drift'):
