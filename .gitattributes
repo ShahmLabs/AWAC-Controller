@@ -1,3 +1,4 @@
 deployed/AWAC/Controller/state/boot_gate_resilient.py text eol=lf
 code-direct-27b-v1/residency_diagnostics.py text eol=lf
 controller/host/workload_production_hlv.py text eol=lf
+controller/host/production_host_memory.py text eol=lf

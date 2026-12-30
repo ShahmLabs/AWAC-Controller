@@ -26,7 +26,7 @@ from initial_activation import initialize,atomic_json
 from production_runtime import compose
 from runtime_host import InstanceLock
 from runtime_service import Runtime,Outbox
-from worker_dispatch import WorkerDispatch
+from coordination import MediaAdmission
 from win_pipe import Pipe,API
 from renewal import Client
 from whisper_admission import keyfile
@@ -807,14 +807,8 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
         def producer_ready(): return not storage_owned and not acceptance.receipt.exists() and admission_ready()
         runtime=Runtime(state/'controller.lock',build,config['operators'],HealthFencedBoundary(whisper,reservation,admission_lock,producer_ready),key,('127.0.0.1',11436),Outbox(state/'controller.db',submit_event))
         commands=Commands(runtime.host,gate,state,config,Client(('127.0.0.1',11435),keyfile(state/'gateway.key')),reservation)
-        workers=WorkerDispatch(runtime.host,{n:boundaries[n] for n in ('photoprism','hevc')},config['operators'])
-        def worker(sid,r):
-            if r.get('action') not in ('worker-enter','worker-leave'):raise PermissionError('Worker commands only')
-            if r['action']=='worker-enter':
-                with admission_lock:
-                    if not producer_ready() or reservation.active() or (r.get('producer')=='photoprism' and not availability.enabled()):return {'admitted':False}
-                    return workers.dispatch(sid,r)
-            return workers.dispatch(sid,r)
+        media_admission=MediaAdmission(state/'controller.db',boundaries,config['operators'],admission_lock,
+                                       producer_ready,reservation.active,availability.enabled)
         telemetry=Telemetry(state,runtime,config['operators'],healthy,gate)
         telemetry.recovery=recovery
         telemetry.availability=availability
@@ -1130,7 +1124,7 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
         if benchmark is not None:
             benchmark_pipe=Pipe('AWAC-Benchmark-Status',['S-1-5-18'],benchmark_readback)
             pipes.append(benchmark_pipe);benchmark_pipe.start()
-        for name,fn in [('AWAC-Production',command),('AWAC-Workers',worker),('AWAC-Telemetry',telemetry.dispatch)]:
+        for name,fn in [('AWAC-Production',command),('AWAC-Workers',media_admission.dispatch),('AWAC-Telemetry',telemetry.dispatch)]:
             p=Pipe(name,config['operators'],fn);pipes.append(p);p.start()
         # This worker only requests the pre-existing guard. Host and WUD locks
         # serialize it with AI/mode/update changes. Native mode uses its own queue.
