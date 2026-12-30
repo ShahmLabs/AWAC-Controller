@@ -60,12 +60,26 @@ def set_desired(desired,provision=False):
     from monitoring_production import read_protected
     from maintenance_exclusion import MutationGate
     req(type(desired) is bool,'Invalid maintenance state')
-    auth=read_protected(STATE/'credentials.dpapi')['kuma']
+    def report(i):
+        print(json.dumps({'record':i,'active':desired,'monitors':[110,111],'utc':datetime.datetime.now(datetime.timezone.utc).isoformat()}),flush=True)
     with MutationGate(STATE).locked():
         monitors=sql('SELECT id,name FROM monitor WHERE id IN (110,111) ORDER BY id')
         req(len(monitors)==2 and all('whispersubs' in x['name'].lower() for x in monitors),'Monitor identity mismatch')
-        rows=sql("SELECT id FROM maintenance WHERE title='"+TITLE+"'")
+        rows=sql("""SELECT m.id,m.strategy,m.active,
+            (SELECT count(*) FROM monitor_maintenance WHERE maintenance_id=m.id) AS total,
+            (SELECT count(DISTINCT monitor_id) FROM monitor_maintenance
+             WHERE maintenance_id=m.id AND monitor_id IN (110,111)) AS expected,
+            (SELECT count(*) FROM maintenance_status_page WHERE maintenance_id=m.id) AS pages
+            FROM maintenance m WHERE m.title='%s'""" % TITLE)
         req(len(rows)<=1,'Duplicate maintenance records')
+        if rows:
+            row=rows[0]
+            req(row['id']!=4 and row['strategy']=='manual' and row['total']==row['expected']==2
+                and row['pages']==0,'Dedicated maintenance scope drift')
+            # Avoid six logins on every idle poll. Mutations still verify scope and read back via Kuma.
+            if row['active']==desired:
+                return report(row['id'])
+        auth=read_protected(STATE/'credentials.dpapi')['kuma']
         if not rows:
             req(provision,'Dedicated maintenance not provisioned')
             r=rpc(auth,'addMaintenance',[dict(title=TITLE,description='Managed by AWAC V15; only WhisperSubs 110/111',strategy='manual',active=False,dateRange=[None,None],timeRange=[],timezoneOption='UTC')]);i=r['maintenanceID']
@@ -76,7 +90,7 @@ def set_desired(desired,provision=False):
             req(i!=4 and m['title']==TITLE and m['strategy']=='manual' and ids==[110,111] and pages==[],'Dedicated maintenance scope drift');return m['active']
         if scope()!=desired:rpc(auth,'resumeMaintenance' if desired else 'pauseMaintenance',[i])
         req(scope()==desired,'Maintenance state readback failed')
-        print(json.dumps({'record':i,'active':desired,'monitors':[110,111],'utc':datetime.datetime.now(datetime.timezone.utc).isoformat()}),flush=True)
+        report(i)
 def log(msg):
     p=STATE/'whispersubs-monitor-v15'/'sync.log'
     if not p.parent.is_dir():return
