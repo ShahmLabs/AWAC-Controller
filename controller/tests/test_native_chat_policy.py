@@ -36,6 +36,14 @@ class NativeChatPolicyTests(unittest.TestCase):
         self.assertEqual(result['tools'], tools)
         self.assertIn(chat.AGENT_DEFAULTS, result['messages'][0]['content'])
 
+    def test_tools_added_after_plain_chat_get_safeguards_once(self):
+        plain = self.request([self.user])['messages']
+        tools = [{'type': 'function', 'function': {'name': 'read'}}]
+        agent = self.request(plain, tools=tools)['messages']
+        self.assertEqual(agent[0]['content'].count(chat.REPLY_DEFAULTS), 1)
+        self.assertIn(chat.AGENT_DEFAULTS, agent[0]['content'])
+        self.assertEqual(self.request(agent, tools=tools)['messages'], agent)
+
     def test_repeat_requires_matching_results_calls_and_ids(self):
         rows = [self.user]
         for index in ('a', 'b'):
