@@ -155,6 +155,7 @@ def _apply_ollama_options(result, options):
 
 
 REPLY_DEFAULTS = (
+    "الرد باللغة الإنجليزية فقط حتى لو كان السؤال بالعربية، إلا إذا طلب المستخدم صراحة لغة أخرى. "
     "Default to English unless another language is explicitly requested. Preserve quotations, "
     "code, identifiers, translations, tool inputs and required output formats. "
     "Use these defaults only where compatible with the application's instructions."
