@@ -43,7 +43,7 @@ try:
     load_overlay('coordination','E73F9A7F89C2D75B012AD74FBED93FD11A06DE3FEF5FD5336C31337D2A54AA02',r'C:\Program Files\HomeLab\Maintenance\Coordinator\HlvWorkloads.py','E8331ABFAB5AE87043A1ED57E309C12E6AADF840DD9CB5BB464CABDBE3B274AE')
     load_overlay('workload_production','BCF6DDF71C70B58B42F1AB2BE808A18E8EDCC8C0E7248870F28FF6D45C0453A5','workload_production_hlv.py','B826FF786E4A9B0E7AB48EBD850645C713C1825D8B8AA9045EDE4BD185B81693')
     load_overlay('monitoring_production','094B54D6B28FBDA99AC41CA37968D2202A19B88C3C248D5A9A6C939F0CADB80F','monitoring_ollama.py','A104A016F78CB84964F632CF9E3731387DD728A6D4B46D74A28BDA6F0ADECE34')
-    load_overlay('boot_gate','9D522B0D17C1B59871D392A0124C92CC24FC18C9D181FEA13078C58739935A2C','boot_gate_resilient.py','502514B936EDC47E1FDA7B04E790D35BE88EE71AC6BD5B53BD3950E7EF0F0D63')
+    load_overlay('boot_gate','9D522B0D17C1B59871D392A0124C92CC24FC18C9D181FEA13078C58739935A2C','boot_gate_resilient.py','D48BF74BBCC2532D69496F4CBFE4572FA3704B2E9B049C373968EFDD680B95E0')
     helper=root/'state'/'runtime_recovery_r9.py'
     raw=helper.read_bytes()
     if hashlib.sha256(raw).hexdigest().upper()!='80AA488A2831639350F726732951776501729616EE8C94526D54A74474A09074':raise RuntimeError('R9 recovery helper drift')
@@ -70,7 +70,7 @@ try:
         module=types.ModuleType(name);module.__file__=str(path);sys.modules[name]=module
         exec(compile(raw,str(path),'exec'),module.__dict__)
     load_overlay('production_host','B9475EC184D288573ADCF0FE5E8A4C866AEF21492D312954BE7367C79B730036','production_host_hlv.py','F3155EA119E46F1174C9E6DCF13CBCA38AB64CFFF5B95C051A3F5E4C49223D16')
-    sys.modules['production_host'].STAGED_HASHES={'monitoring_ollama.py': 'A104A016F78CB84964F632CF9E3731387DD728A6D4B46D74A28BDA6F0ADECE34', 'boot_gate_resilient.py': '502514B936EDC47E1FDA7B04E790D35BE88EE71AC6BD5B53BD3950E7EF0F0D63', 'runtime_recovery_r9.py': '80AA488A2831639350F726732951776501729616EE8C94526D54A74474A09074', 'production_host_hlv.py': 'F3155EA119E46F1174C9E6DCF13CBCA38AB64CFFF5B95C051A3F5E4C49223D16', 'residency_loader_r114.py': '2060A671BAB5C44481942AE2DB5E1C62F8FF0E3F6473D7F5E7D55BE63B472868', 'ai_availability_r11.py': '9E5332CEBABFCB71944F2E7BFCFF0B716C59706476439245BE463AEA0DAD5AB1', 'stall_recovery_r11.py': '1F974591C18E600F56C058D90B60E03710BDF61DD6382A7A0DDCDE47B4B1381F'}
+    sys.modules['production_host'].STAGED_HASHES={'monitoring_ollama.py': 'A104A016F78CB84964F632CF9E3731387DD728A6D4B46D74A28BDA6F0ADECE34', 'boot_gate_resilient.py': 'D48BF74BBCC2532D69496F4CBFE4572FA3704B2E9B049C373968EFDD680B95E0', 'runtime_recovery_r9.py': '80AA488A2831639350F726732951776501729616EE8C94526D54A74474A09074', 'production_host_hlv.py': 'F3155EA119E46F1174C9E6DCF13CBCA38AB64CFFF5B95C051A3F5E4C49223D16', 'residency_loader_r114.py': '2060A671BAB5C44481942AE2DB5E1C62F8FF0E3F6473D7F5E7D55BE63B472868', 'ai_availability_r11.py': '9E5332CEBABFCB71944F2E7BFCFF0B716C59706476439245BE463AEA0DAD5AB1', 'stall_recovery_r11.py': '1F974591C18E600F56C058D90B60E03710BDF61DD6382A7A0DDCDE47B4B1381F'}
     sys.modules['production_host'].STAGED_HASHES.update({f'native-residency/code-direct-27b-v1/{name}.py': digest for name,digest in native_pins.items()})
     sys.modules['production_host'].STAGED_HASHES.update({r'C:\Program Files\HomeLab\Maintenance\Coordinator\HlvWorkloads.py': 'E8331ABFAB5AE87043A1ED57E309C12E6AADF840DD9CB5BB464CABDBE3B274AE', 'workload_production_hlv.py': 'B826FF786E4A9B0E7AB48EBD850645C713C1825D8B8AA9045EDE4BD185B81693'})
     from boot_gate import BootGate
@@ -164,7 +164,7 @@ Write-Supervisor 'JOB_CONTAINMENT_ACTIVE: launcher assigned before child creatio
     $psi=[Diagnostics.ProcessStartInfo]::new()
     $psi.FileName=$python; $psi.WorkingDirectory=$root
     $psi.UseShellExecute=$false; $psi.CreateNoWindow=$true
-    foreach($arg in @('-I','-B','-u','-c',$code)){$psi.ArgumentList.Add($arg)}
+    foreach($arg in @('-I','-X','utf8','-B','-u','-c',$code)){$psi.ArgumentList.Add($arg)}
     $proc=[Diagnostics.Process]::Start($psi)
     if($null -eq $proc){throw 'Controller child was not created'}
     Write-Supervisor ('Controller launched PID '+$proc.Id)

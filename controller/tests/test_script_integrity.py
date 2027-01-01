@@ -25,6 +25,31 @@ class ScriptIntegrityTests(unittest.TestCase):
         progress.assert_called_once_with()
         sleep.assert_called_once_with(2)
 
+    def test_unicode_inventory_and_missing_container_retry(self):
+        import json, subprocess
+        uid = 'a' * 64
+        row = {'Id': uid, 'Name': '/juice-shop', 'NetworkSettings': {'Networks': {}},
+               'Config': {'Labels': {'title': 'OWASP Juice Shop ” café العربية 🧃'}}}
+        blob = json.dumps([row], ensure_ascii=False).encode('utf-8')
+        with self.assertRaises(UnicodeDecodeError):
+            blob.decode('cp1252')
+        self.runner.side_effect = [Mock(stdout=uid.encode()),
+                                   subprocess.CalledProcessError(1, 'docker', stderr=b'No such container: ' + uid.encode()),
+                                   Mock(stdout=uid.encode()), Mock(stdout=blob)]
+        self.assertEqual(self.gate.container_inventory(), [row])
+        self.assertNotIn('text', self.runner.call_args.kwargs)
+
+    def test_incomplete_docker_reads_never_pass_inventory(self):
+        uid = b'a' * 64
+        for output in (None, b'', b'\xff', b'[{', b'[]', b'null', b'[{}]'):
+            with self.subTest(output=output):
+                self.runner.side_effect = [Mock(stdout=uid), Mock(stdout=output)]
+                with self.assertRaises(gate.DockerReadUnavailable):
+                    self.gate.container_inventory()
+        self.runner.side_effect = FileNotFoundError()
+        with self.assertRaises(gate.DockerReadUnavailable):
+            self.gate.container_inventory()
+
     def setUp(self):
         self.runner = Mock()
         self.gate = gate.BootGate('.', self.runner)

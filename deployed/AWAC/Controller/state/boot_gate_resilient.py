@@ -17,7 +17,7 @@ MONITOR_ROW={
 REVIEWED='36505C5223EC34796A8DEE4E8F611C093F7CAD89DE4AD50455432D9978B4342A'
 NETWORK_SCRIPT=Path(r'D:\Scripts\Docker\Ensure-DockerSharedNetwork.ps1')
 REVIEWED_SHARED_COLLECTOR='2F46C48B7760A0C0306380B3DF55605F28FFD3C1B9701825E31C99F84DF37158'
-REVIEWED_NETWORK='A6D22DADC558E3642B967BEB5FA4DBB8D33FF25275A68EDF97C9430E809A3F74'
+REVIEWED_NETWORK='8FA30BEE4D010DC8A65E34F20C1CA149BDB402F33C66E686917B488956FDD168'
 
 
 class DockerReadUnavailable(RuntimeError):
@@ -30,11 +30,26 @@ class BootGate:
         self.monitor_status=('Not checked',None)
     def docker(self,*args):
         try:
-            return self.runner(['docker.exe','--context','desktop-linux',*args],capture_output=True,text=True,check=True,timeout=20).stdout.strip()
-        except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+            # Decode in this thread. A text-mode Windows pipe reader can die and return None.
+            result = self.runner(['docker.exe', '--context', 'desktop-linux', *args],
+                                 capture_output=True, check=True, timeout=20,
+                                 creationflags=subprocess.CREATE_NO_WINDOW)
+            if not isinstance(result.stdout, bytes) or not result.stdout.strip():
+                raise DockerReadUnavailable('Empty Docker response: ' + args[0])
+            return result.stdout.decode('utf-8-sig').strip()
+        except (OSError, UnicodeError, subprocess.SubprocessError) as exc:
             # Classify only failures of this read-only Docker transport. Do not
             # retry integrity errors or authorization errors as transport errors.
             raise DockerReadUnavailable('Docker read failed: '+str(args[0])+' ('+type(exc).__name__+')') from exc
+    def inspect_rows(self, *args):
+        try:
+            rows = json.loads(self.docker(*args))
+        except (ValueError, RecursionError) as exc:
+            raise DockerReadUnavailable('Invalid Docker inspection JSON') from exc
+        if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
+            raise DockerReadUnavailable('Incomplete Docker inspection')
+        return rows
+
     def startup_live(self,config,*,fenced=lambda:False,sleep=time.sleep,progress=None):
         # Startup-only retry. Nothing is admitted until all live checks pass.
         # Windows servicing can delay Docker Desktop logon well beyond five minutes.
@@ -178,15 +193,24 @@ class BootGate:
         # Retry only vanished IDs with a fresh snapshot, never accept Docker's partial output.
         for attempt in range(4):
             ids = self.docker('ps', '-aq', '--no-trunc').splitlines()
-            if not ids:
-                raise RuntimeError('No Docker containers')
+            if not ids or not all(re.fullmatch('[0-9a-f]{64}', uid) for uid in ids):
+                raise DockerReadUnavailable('Invalid Docker container list')
             try:
-                return json.loads(self.docker('inspect', '--type', 'container', *ids))
+                rows = self.inspect_rows('inspect', '--type', 'container', *ids)
+                if (len(rows) != len(ids) or [r.get('Id') for r in rows] != ids
+                        or any(not isinstance(r.get('Name'), str)
+                               or not isinstance(r.get('NetworkSettings'), dict)
+                               or not isinstance(r['NetworkSettings'].get('Networks'), dict) for r in rows)):
+                    raise DockerReadUnavailable('Incomplete Docker inventory')
+                return rows
             except DockerReadUnavailable as error:
                 cause = error.__cause__
                 if attempt == 3 or not isinstance(cause, subprocess.CalledProcessError) or cause.returncode != 1:
                     raise
-                lines = (cause.stderr or '').strip().splitlines()
+                stderr = cause.stderr or b''
+                if isinstance(stderr, bytes):
+                    stderr = stderr.decode('utf-8', errors='replace')
+                lines = stderr.strip().splitlines()
                 missing = [re.fullmatch(r'(?:error(?: response from daemon)?: )?no such (?:object|container): ([0-9a-f]{64})',
                                         line.strip(), re.IGNORECASE) for line in lines]
                 if not missing or not all(match and match[1] in ids for match in missing):
@@ -225,7 +249,7 @@ class BootGate:
         if set(w['NetworkSettings']['Networks'])!={config['whisper_network']} or any((w['NetworkSettings'].get('Ports') or {}).values()) or w['HostConfig'].get('PortBindings'): raise RuntimeError('Whisper backend bypass')
         if set(p['NetworkSettings']['Networks'])!={config['whisper_network'],'homelab-network'}: raise RuntimeError('Whisper proxy topology drift')
         for n,names in [('awac-ollama-private',{'ollama','awac-gateway'}),(config['whisper_network'],{'local-whispersubs-gpu-worker','local-whispersubs-chunk-proxy'} if w['State']['Running'] else {'local-whispersubs-chunk-proxy'})]:
-            rows=json.loads(self.docker('network','inspect',n))
+            rows=self.inspect_rows('network','inspect',n)
             if len(rows)!=1 or rows[0]['Internal'] is not True or {v['Name'] for v in (rows[0].get('Containers') or {}).values()}!=names: raise RuntimeError('Private network membership drift')
         return True
     def pristine(self):
