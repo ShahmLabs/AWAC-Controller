@@ -37,8 +37,9 @@ class Client:
                 if not hmac.compare_digest(expected, r.getheader('X-AWAC-Response','')):
                     raise PermissionError('Unauthenticated control response')
             return result
-        except TimeoutError:
-            log.warning('AWAC gateway control timeout: method=%s path=%s', method, path)
+        except (TimeoutError, ConnectionResetError, BrokenPipeError) as error:
+            log.warning('AWAC gateway transport failure: method=%s path=%s error=%s',
+                        method, path, type(error).__name__)
             raise
         finally:
             c.close()
@@ -47,15 +48,18 @@ class Client:
             deadline = None
             try:
                 challenge = self.call('GET','/challenge')
-            except TimeoutError:
+            except (TimeoutError, ConnectionResetError, BrokenPipeError) as error:
+                # Only the read-only challenge can be repeated. A lost POST may have committed.
                 if (action != 'open' or challenge_retry_until is None
-                        or time.monotonic() >= challenge_retry_until or retry_policy() is not True):
+                        or time.monotonic() >= challenge_retry_until or retry_policy is None
+                        or retry_policy() is not True):
                     raise
                 deadline = challenge_retry_until
                 challenge = self.call('GET','/challenge', deadline=deadline)
                 if time.monotonic() >= deadline or retry_policy() is not True:
                     raise TimeoutError('Gateway renewal is no longer eligible')
-                log.info('AWAC recovered a gateway challenge timeout within the prior lease')
+                log.info('AWAC recovered a gateway challenge within the prior lease: error=%s',
+                         type(error).__name__)
             m = dict(challenge, action=action, seconds=seconds)
             result = self.call('POST','/command',json.dumps({'message':m,'signature':Control.sign(self.key,m)}),
                                message=m, deadline=deadline)
@@ -83,7 +87,7 @@ class Renewal:
                 if self.policy() is not True: raise RuntimeError('Policy denied')
                 stage = 'open'
                 started = time.monotonic()
-                if type(self.client) is Client:
+                if isinstance(self.client, Client) and type(self.client).command is Client.command:
                     reply = self.client.command('open', self.duration,
                                                 challenge_retry_until=self.lease_until, retry_policy=self.policy)
                 else:
