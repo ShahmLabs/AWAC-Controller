@@ -9,7 +9,8 @@ $env:PATH='C:\Program Files\PowerShell\7;C:\Program Files\Docker\Docker\resource
 $env:DOCKER_CONFIG=Join-Path $state 'docker'
 $env:DOCKER_CONTEXT='desktop-linux'
 Remove-Item Env:DOCKER_HOST,Env:PYTHONPATH,Env:PYTHONHOME -ErrorAction SilentlyContinue
-$python=Join-Path $root '.venv\Scripts\python.exe'
+$python='C:\Program Files\HomeLab\Workers\AWAC.Controller.exe'
+if ((Get-FileHash -LiteralPath 'C:\Program Files\HomeLab\Workers\AWAC.Controller.exe').Hash -cne 'B76200913FBC2EBB0CF6E6F66444A7414CBF1E5F610E7F0371F0D5AC847EDFDF') { throw 'AWAC Controller host integrity mismatch' }
 # Store diagnostics only beneath the existing protected state directory.
 $log = Join-Path $state ('controller-run-' + [guid]::NewGuid().ToString('N') + '.log')
 $pulseName='r11-progress-'+[guid]::NewGuid().ToString('N')+'.pulse'
