@@ -950,8 +950,15 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
                 process.wait(timeout=10)
                 return {'backend':backend,'exited_pid':proof['pid'],'epoch':current['epoch']}
 
-        def native_storage_status():
-            status={'fenced':storage_active(),'mode':runtime.host.bridge.u.status()['mode'],
+        def native_storage_status(*, busy=False):
+            # A read during a transition is diagnostic only, never proof of admission.
+            if busy:
+                snapshot=telemetry.read('controller.db',Telemetry.controller)
+                if snapshot is None:raise RuntimeError('Controller state is unavailable')
+                mode=snapshot[0]
+            else:
+                mode=runtime.host.bridge.u.status()['mode']
+            status={'fenced':busy or storage_active(),'mode':mode,
                     'gates':{n:{'closed':b.snapshot(),'active':b.active()} for n,b in boundaries.items()},
                     'gateway':runtime.host.bridge.client.command('status')}
             if (native is not None and ingress_suspended.is_set() and not status['fenced']
@@ -1025,8 +1032,13 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
                 bridge=runtime.host.bridge
                 fault=bridge.r.fault or native.renewal.fault
                 return {'mode':mode,'target':target,'ready':bridge.ready and healthy.is_set() and not fault,'fault':fault}
-            with runtime.host.lock:
-                if sid not in config['operators']:raise PermissionError('Operator denied')
+            if sid not in config['operators']:raise PermissionError('Operator denied')
+            # The single command pipe must not wait behind multi-minute weight verification.
+            if not runtime.host.lock.acquire(timeout=0.2):
+                if native is not None and r=={'action':'native-storage-status'}:
+                    return native_storage_status(busy=True)
+                raise RuntimeError('Controller transition in progress')
+            try:
                 action=r.get('action') if isinstance(r,dict) else None
                 if action=='native-storage-status' and r=={'action':'native-storage-status'}:
                     return native_storage_status()
@@ -1135,6 +1147,7 @@ def main(root, *, native_factory=None, benchmark_manifest_sha256=None):
                     raise
                 if r.get('action')=='status' and not healthy.is_set():result=dict(result,ready=False)
                 return result
+            finally:runtime.host.lock.release()
         wud_endpoint=Endpoint(Evidence(state,gate,config,runtime.host.bridge.client))
         # Deliberately expose evidence only until the joint WUD deployment route is reviewed.
         # No caller flag or presence of an approval file enables new reservations.
