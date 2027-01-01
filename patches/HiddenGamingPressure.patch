@@ -1,0 +1,27 @@
+--- a/state/Manage-AwacGamingPressure.py
++++ b/state/Manage-AwacGamingPressure.py
+@@ -37,4 +37,5 @@
+ def docker(*arguments):
+     return subprocess.run(['docker.exe', '--context', 'desktop-linux', *arguments],
++                          creationflags=subprocess.CREATE_NO_WINDOW,
+                           check=True, capture_output=True, text=True, timeout=35).stdout.strip()
+
+@@ -104,5 +105,5 @@
+         subprocess.run(['docker.exe', '--context', 'desktop-linux', 'exec', '-i', 'local-uptime-kuma',
+                         'node', '-e', MONITOR_RPC], input=json.dumps(payload), text=True,
+-                       capture_output=True, timeout=40, check=True)
++                       creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True, timeout=40, check=True)
+         if (monitor_state() & owned) != (set() if pause else owned):
+             raise RuntimeError('WhisperSubs monitor change not confirmed')
+@@ -146,4 +147,5 @@
+ def gaming():
+     result = subprocess.run(['tasklist.exe', '/FI', f'IMAGENAME eq {GAME}', '/FO', 'CSV', '/NH'],
++                            creationflags=subprocess.CREATE_NO_WINDOW,
+                             check=True, text=True, capture_output=True, timeout=6)
+     return result.stdout.lstrip().casefold().startswith('"' + GAME.casefold() + '"')
+@@ -153,4 +155,5 @@
+     smi = Path(r'C:\Windows\System32\nvidia-smi.exe')
+     result = subprocess.run([str(smi), '--query-gpu=name,memory.free', '--format=csv,noheader,nounits'],
++                            creationflags=subprocess.CREATE_NO_WINDOW,
+                             check=True, text=True, capture_output=True, timeout=6)
+     adapter, free = result.stdout.strip().rsplit(',', 1)
