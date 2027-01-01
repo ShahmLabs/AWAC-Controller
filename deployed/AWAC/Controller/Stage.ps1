@@ -21,6 +21,6 @@ foreach ($folder in $folders) {
 }
 
 $state = New-Item -ItemType Directory -Path (Join-Path $target.FullName 'state')
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'state/boot_gate_resilient.py') -Destination $state.FullName
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'state/boot_gate_resilient.py') -Destination (Join-Path $state.FullName 'boot_gate_shared_collector.py')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../../../controller/host/workload_production_hlv.py') -Destination $state.FullName
 $target.FullName
